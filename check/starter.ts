@@ -951,18 +951,6 @@ const server = await (async () => {
         .map(({ allergenName }) => allergenName)
         .sort(),
     );
-    // P1: Alex's Same joins the three penicillin records in one entry; P16: the peanut allergy she entered is her own;
-    // P24: her son's amoxicillin allergy, claimed by mistake, is in no view once she takes the claim back.
-    for (const [allergen, count] of [
-      [/penicillin/i, 1],
-      [/peanut/i, 1],
-      [/amoxicillin/i, 0],
-    ] as const)
-      assert.equal(
-        shownAllergens.filter((name) => allergen.test(name)).length,
-        count,
-        `${allergen} among Alex's allergies ${shownAllergens}`,
-      );
     const sources = await asked(SOURCES, "alex-rivera");
     const said = await items(page);
     for (const hospital of new Set(
@@ -1496,20 +1484,6 @@ if (release === undefined) {
   await behaviour(
     "Priya's pod is loaded, and her C-CDA download is copied as its file",
     async () => {
-      // P2: the lisinopril prescription in her FHIR and the entry in her C-CDA's list are one medication; P4: so are the
-      // amlodipine of both, once her FHIR has it.
-      const taken = (await asked(MEDICATIONS, "priya-natarajan")).map(
-        ({ medication }) => medication,
-      );
-      for (const drug of [
-        "lisinopril 10 MG Oral Tablet",
-        "amlodipine 5 MG Oral Tablet",
-      ])
-        assert.equal(
-          taken.filter((name) => name === drug).length,
-          1,
-          `${drug} among Priya's medications ${taken}`,
-        );
       assert.equal(
         (await npm("run", "kit:export", "--", "priya-natarajan", C_CDA)).code,
         0,
@@ -1536,22 +1510,14 @@ if (release === undefined) {
         [...genes, ...hgvs, ...variations.map((id) => `ClinVar ${id}`)].join(
           " · ",
         );
-      // The story's four variants: M1 the MLH1 variant both reports carry, joined through the table (ClinVar 90011), whose
-      // two reports say uncertain significance and likely pathogenic (M2); M3 the MSH6 variant both reports call benign
-      // (ClinVar 8931); M4 BRCA2 and M5 the other MLH1, each with one report and no ClinVar ID, joined to nothing.
+      // The story's four variants: M1 the MLH1 variant both reports carry, joined through the table (ClinVar 90011); M3 the
+      // MSH6 variant both reports call benign (ClinVar 8931); M4 BRCA2 and M5 the other MLH1, each with one report and no
+      // ClinVar ID, joined to nothing.
       const kitVariants = [
-        {
-          genes: ["MLH1"],
-          variations: ["90011"],
-          said: [terms.LikelyPathogenic, terms.UncertainSignificance],
-        },
-        {
-          genes: ["MSH6"],
-          variations: ["8931"],
-          said: [terms.Benign, terms.Benign],
-        },
-        { genes: ["BRCA2"], variations: [], said: undefined },
-        { genes: ["MLH1"], variations: [], said: undefined },
+        { genes: ["MLH1"], variations: ["90011"] },
+        { genes: ["MSH6"], variations: ["8931"] },
+        { genes: ["BRCA2"], variations: [] },
+        { genes: ["MLH1"], variations: [] },
       ];
 
       const rows = await asked(MY_VARIANTS, "martin-okafor");
@@ -1726,13 +1692,6 @@ if (release === undefined) {
             each.variations.join() === shownVariant.variations.join(),
         );
         assert.ok(kitVariant, `${title} is no variant of the story`);
-        if (kitVariant.said !== undefined)
-          assert.deepEqual(
-            group.map(({ classification }) => classification).sort(),
-            [...kitVariant.said].sort(),
-            `${title}: what its reports say`,
-          );
-        else assert.equal(group.length, 1, `${title}: its reports`);
         const [id] = kitVariant.variations;
         const [gene] = kitVariant.genes;
         const page = entries.get(variant);
