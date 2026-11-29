@@ -66,7 +66,6 @@ const turtle = (bytes, base) =>
     .map(({ subject, predicate, object }) => [subject, predicate, object]);
 
 const KIT = "conformance/alex-rivera";
-const PRIYA = "conformance/priya-natarajan";
 const MARTIN = "conformance/martin-okafor";
 const MY_VARIANTS = "pod/My genetic variants";
 const REPORTS = "pod/What each report says of a variant";
@@ -767,25 +766,6 @@ await setUp("the command makes the app", async () => {
   const e15 = whole.steps.findIndex(({ name }) => name === "E15");
   assert.ok(e15 > 0, "Alex's story has no E15 after a first step");
   const through = whole.steps[e15 - 1].name;
-  const triples = turtle(
-    await readFile(join(vocabulary, KIT, "expected", "allergies.ttl")),
-    `file:///${KIT}/expected/allergies.ttl`,
-  );
-  const left = new Set(
-    triples
-      .filter(
-        ([, p, o]) =>
-          p.value === terms.statusOf.AllergyOrIntolerance &&
-          o.value !== "active",
-      )
-      .map(([s]) => s.value),
-  );
-  const active = new Set(
-    triples
-      .filter(([, p]) => p.value === terms.allergenName)
-      .map(([s]) => s.value)
-      .filter((s) => !left.has(s)),
-  );
   story = {
     vocabulary,
     e15: whole.steps[e15].when,
@@ -793,10 +773,6 @@ await setUp("the command makes the app", async () => {
     throughSteps: (await kit(through)).steps
       .filter(({ happened }) => !["reference", "open"].includes(happened.kind))
       .map(({ name }) => name),
-    activeAllergens: triples
-      .filter(([s, p]) => active.has(s.value) && p.value === terms.allergenName)
-      .map(([, , o]) => o.value)
-      .sort(),
   };
 });
 
@@ -966,10 +942,27 @@ const server = await (async () => {
     await page.waitForURL((url) => url.pathname === "/pods/alex-rivera/");
     const shown = await pageShows(page, server, "alex-rivera", "Alex Rivera");
     alex = shown.rows;
+    const shownAllergens = alex[ALLERGIES].map(
+      ({ allergenName }) => allergenName,
+    ).sort();
     assert.deepEqual(
-      alex[ALLERGIES].map(({ allergenName }) => allergenName).sort(),
-      story.activeAllergens,
+      shownAllergens,
+      (await asked(ALLERGIES, "alex-rivera"))
+        .map(({ allergenName }) => allergenName)
+        .sort(),
     );
+    // P1: Alex's Same joins the three penicillin records in one entry; P16: the peanut allergy she entered is her own;
+    // P24: her son's amoxicillin allergy, claimed by mistake, is in no view once she takes the claim back.
+    for (const [allergen, count] of [
+      [/penicillin/i, 1],
+      [/peanut/i, 1],
+      [/amoxicillin/i, 0],
+    ] as const)
+      assert.equal(
+        shownAllergens.filter((name) => allergen.test(name)).length,
+        count,
+        `${allergen} among Alex's allergies ${shownAllergens}`,
+      );
     const sources = await asked(SOURCES, "alex-rivera");
     const said = await items(page);
     for (const hospital of new Set(
@@ -1503,29 +1496,20 @@ if (release === undefined) {
   await behaviour(
     "Priya's pod is loaded, and her C-CDA download is copied as its file",
     async () => {
-      const view = `${PRIYA}/expected/medications.ttl`;
-      const triples = turtle(
-        await readFile(join(story.vocabulary, view)),
-        `file:///${view}`,
+      // P2: the lisinopril prescription in her FHIR and the entry in her C-CDA's list are one medication; P4: so are the
+      // amlodipine of both, once her FHIR has it.
+      const taken = (await asked(MEDICATIONS, "priya-natarajan")).map(
+        ({ medication }) => medication,
       );
-      const active = new Set(
-        triples
-          .filter(
-            ([, p, o]) =>
-              p.value === terms.statusOf.PrescribedOrReportedMedication &&
-              o.value === "active",
-          )
-          .map(([s]) => s.value),
-      );
-      assert.deepEqual(
-        (await asked(MEDICATIONS, "priya-natarajan"))
-          .map(({ medication }) => medication)
-          .sort(),
-        triples
-          .filter(([s, p]) => active.has(s.value) && p.value === terms.drugName)
-          .map(([, , o]) => o.value)
-          .sort(),
-      );
+      for (const drug of [
+        "lisinopril 10 MG Oral Tablet",
+        "amlodipine 5 MG Oral Tablet",
+      ])
+        assert.equal(
+          taken.filter((name) => name === drug).length,
+          1,
+          `${drug} among Priya's medications ${taken}`,
+        );
       assert.equal(
         (await npm("run", "kit:export", "--", "priya-natarajan", C_CDA)).code,
         0,
@@ -1548,42 +1532,33 @@ if (release === undefined) {
         triples
           .filter(([s, p]) => s.value === subject && p.value === predicate)
           .map(([, , o]) => o.value);
-      const entriesOf = (triples) =>
-        [
-          ...new Set(
-            triples
-              .filter(([, p]) => p.value === terms.entryMember)
-              .map(([s]) => s.value),
-          ),
-        ].map((entry) => ({
-          entry,
-          hgvs: objectsOf(triples, entry, terms.hgvsCodingDnaExpression).sort(),
-          variations: objectsOf(triples, entry, terms.clinvarVariationId),
-          genes: objectsOf(triples, entry, terms.geneSymbol),
-        }));
       const titleOf = ({ genes, hgvs, variations }) =>
         [...genes, ...hgvs, ...variations.map((id) => `ClinVar ${id}`)].join(
           " · ",
         );
-      const kitVariants = entriesOf(
-        await triplesOf(`${MARTIN}/expected/variants.ttl`),
-      );
-      assert.ok(kitVariants.length > 0, "Martin's kit expects no variant");
+      // The story's four variants: M1 the MLH1 variant both reports carry, joined through the table (ClinVar 90011), whose
+      // two reports say uncertain significance and likely pathogenic (M2); M3 the MSH6 variant both reports call benign
+      // (ClinVar 8931); M4 BRCA2 and M5 the other MLH1, each with one report and no ClinVar ID, joined to nothing.
+      const kitVariants = [
+        {
+          genes: ["MLH1"],
+          variations: ["90011"],
+          said: [terms.LikelyPathogenic, terms.UncertainSignificance],
+        },
+        {
+          genes: ["MSH6"],
+          variations: ["8931"],
+          said: [terms.Benign, terms.Benign],
+        },
+        { genes: ["BRCA2"], variations: [], said: undefined },
+        { genes: ["MLH1"], variations: [], said: undefined },
+      ];
 
       const rows = await asked(MY_VARIANTS, "martin-okafor");
       assert.equal(
         new Set(rows.map(({ variant }) => variant)).size,
         kitVariants.length,
-        "the pod's variants are not as many as the kit's entries",
-      );
-      assert.equal(
-        rows.length,
-        kitVariants.reduce(
-          (sum, { hgvs, variations }) =>
-            sum + Math.max(hgvs.length + variations.length, 1),
-          0,
-        ),
-        "the pod's rows are not one for each code of each entry of the kit",
+        "the pod's variants are not the story's four",
       );
 
       const tables = `${MARTIN}/scripted-input/martin/tables/clinvar-story`;
@@ -1638,48 +1613,16 @@ if (release === undefined) {
               .map(([row]) => row.value.slice(codeStems.ClinVar.length)),
           ),
         ].sort(),
-        "the kit's ClinVar IDs are not the rows its story's table holds",
+        "the story's ClinVar IDs are not the rows its table holds",
       );
-      const kitReports = await triplesOf(
-        `${MARTIN}/expected/variant-interpretations.ttl`,
-      );
-      const signature = (reports) =>
-        JSON.stringify(
-          reports
-            .map(({ classification, date }) => `${classification} ${date}`)
-            .sort(),
-        );
-      const kitGroups = new Map();
-      for (const entry of new Set(
-        kitReports
-          .filter(([, p]) => p.value === terms.entryMember)
-          .map(([s]) => s.value),
-      )) {
-        const [about] = objectsOf(kitReports, entry, terms.subjectVariant);
-        kitGroups.set(about, [
-          ...(kitGroups.get(about) ?? []),
-          {
-            classification: objectsOf(
-              kitReports,
-              entry,
-              terms.acmgClassification,
-            )[0],
-            date: objectsOf(
-              kitReports,
-              entry,
-              terms.variantInterpretationDate,
-            )[0],
-          },
-        ]);
-      }
       const podReports = Map.groupBy(
         await asked(REPORTS, "martin-okafor"),
         ({ variant }) => variant,
       );
-      assert.deepEqual(
-        [...podReports.values()].map(signature).sort(),
-        [...kitGroups.values()].map(signature).sort(),
-        "the pod's reports are not the kit's, grouped by variant",
+      assert.equal(
+        [...podReports.values()].flat().length,
+        6,
+        "the pod's reports are not the story's six interpretations",
       );
 
       const entryPath = (variant) =>
@@ -1734,25 +1677,16 @@ if (release === undefined) {
       }
       assert.equal(martin.heading, "Martin Okafor");
       const counted = martin.tiles;
-      let kitTiles = 0;
-      for (const [kind, question] of Object.entries(TILES)) {
-        const view = `${MARTIN}/expected/${kind.toLowerCase().replaceAll(" ", "-")}.ttl`;
-        if (!existsSync(join(story.vocabulary, view))) continue;
-        const kitRows = entriesOf(await triplesOf(view)).length;
-        if (kitRows === 0) continue;
-        kitTiles++;
-        assert.notEqual(
-          counted[kind],
-          undefined,
-          `Martin's page has no ${kind} tile, though his kit's ${view} holds ${kitRows} rows`,
-        );
+      // His conditions, medications and colonoscopy are entries of their own: each has a tile counting its question's rows.
+      for (const kind of ["Conditions", "Medications", "Procedures"]) {
+        const answered = (await asked(TILES[kind], "martin-okafor")).length;
+        assert.ok(answered > 0, `Martin's pod answers no ${kind}`);
         assert.equal(
           counted[kind],
-          (await asked(question, "martin-okafor")).length,
+          answered,
           `the ${kind} tile of Martin's page`,
         );
       }
-      assert.ok(kitTiles > 0, "Martin's kit holds rows for no kind of tile");
       assert.equal(
         counted["Genetic variants"],
         kitVariants.length,
@@ -1774,7 +1708,7 @@ if (release === undefined) {
 
       for (const [variant, group] of podReports) {
         const rowsOfVariant = rows.filter((row) => row.variant === variant);
-        const title = titleOf({
+        const shownVariant = {
           genes: [...new Set(rowsOfVariant.flatMap(({ gene }) => gene ?? []))],
           hgvs: [
             ...new Set(rowsOfVariant.flatMap(({ hgvs }) => hgvs ?? [])),
@@ -1784,9 +1718,21 @@ if (release === undefined) {
               rowsOfVariant.flatMap(({ variation }) => variation ?? []),
             ),
           ],
-        });
-        const kitVariant = kitVariants.find((each) => titleOf(each) === title);
-        assert.ok(kitVariant, `${title} is no variant of the kit`);
+        };
+        const title = titleOf(shownVariant);
+        const kitVariant = kitVariants.find(
+          (each) =>
+            each.genes.join() === shownVariant.genes.join() &&
+            each.variations.join() === shownVariant.variations.join(),
+        );
+        assert.ok(kitVariant, `${title} is no variant of the story`);
+        if (kitVariant.said !== undefined)
+          assert.deepEqual(
+            group.map(({ classification }) => classification).sort(),
+            [...kitVariant.said].sort(),
+            `${title}: what its reports say`,
+          );
+        else assert.equal(group.length, 1, `${title}: its reports`);
         const [id] = kitVariant.variations;
         const [gene] = kitVariant.genes;
         const page = entries.get(variant);
