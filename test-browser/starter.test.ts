@@ -34,7 +34,6 @@ import {
   type Registered,
   saysWhatEncryptionHides,
   watched,
-  withDiagnosis,
 } from "./shown.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -324,20 +323,18 @@ const podNames = async (): Promise<string[]> =>
 
 /** Opens the pod's page, finds Cascade North, signs in as Ines Calloway and waits for the connection's box. */
 async function signedInAsInes(page: Page, origin: string, pod: string) {
-  return withDiagnosis(page, async () => {
-    await page.goto(`${origin}/pods/${pod}/`);
-    await page.getByRole("link", { name: "Find a hospital" }).click();
-    await page
-      .getByRole("heading", { name: "Cascade North" })
-      .locator("xpath=..")
-      .getByRole("button", { name: "Sign in" })
-      .click();
-    await page.getByLabel("Calloway, Ines").check();
-    await page.getByRole("button", { name: "Allow" }).click();
-    const box = page.locator("#connection");
-    await box.getByRole("button", { name: /^Bring / }).waitFor();
-    return box;
-  });
+  await page.goto(`${origin}/pods/${pod}/`);
+  await page.getByRole("link", { name: "Find a hospital" }).click();
+  await page
+    .getByRole("heading", { name: "Cascade North" })
+    .locator("xpath=..")
+    .getByRole("button", { name: "Sign in" })
+    .click();
+  await page.getByLabel("Calloway, Ines").check();
+  await page.getByRole("button", { name: "Allow" }).click();
+  const box = page.locator("#connection");
+  await box.getByRole("button", { name: /^Bring / }).waitFor();
+  return box;
 }
 
 /** Brings Ines Calloway's record from Cascade North into the pod `pod` of the app at `origin`, as a person does, and waits for the page to say it is in. */
@@ -1240,12 +1237,10 @@ describe("Connecting to a demo hospital · Sign in at", () => {
           );
         },
       );
-      await withDiagnosis(page, async () => {
-        await box.getByRole("button", { name: /^Bring / }).click();
-        await page
-          .locator("main .note", { hasText: /^Brought in the record from / })
-          .waitFor({ timeout: 60_000 });
-      });
+      await box.getByRole("button", { name: /^Bring / }).click();
+      await page
+        .locator("main .note", { hasText: /^Brought in the record from / })
+        .waitFor({ timeout: 60_000 });
       /** What the page names the pod: its heading, its entry in the sidebar and its tab. */
       const named = async (on: Page) => ({
         heading: (await on.locator("main h1").first().textContent())?.trim(),
