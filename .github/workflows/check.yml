@@ -35,28 +35,6 @@ jobs:
         run: npm run typecheck
       - if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         run: npm run lint
-      - name: The runtime's report writer
+      - name: The tests
         if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
-        uses: actions/checkout@v7
-        with:
-          repository: the-cascade-protocol/cascade-runtime-js
-          ref: main
-          path: runtime-js
-          sparse-checkout: scripts
-          persist-credentials: false
-      - name: The tests, with the report the unit-test page is made from
-        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
-        run: |
-          mkdir -p unit-tests
-          node scripts/test.mjs \
-            --test-reporter=spec --test-reporter-destination=stdout \
-            --test-reporter=./runtime-js/scripts/junit-reporter.mjs \
-            --test-reporter-destination=unit-tests/junit.xml
-      - if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
-        run: cp test/spec.json unit-tests/spec.json
-      - if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-tests
-          path: unit-tests
-          if-no-files-found: error
+        run: node scripts/test.mjs --test-reporter=spec --test-reporter-destination=stdout
