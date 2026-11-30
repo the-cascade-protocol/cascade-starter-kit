@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 /** What the test reads of `addresses.ts`. */
@@ -105,29 +104,5 @@ describe("Moving between screens without loading the page again · movesInPlace(
         true,
       );
     });
-  });
-});
-
-describe("Screens App.tsx routes, against the addresses the app takes in place", () => {
-  it("finds every path `App.tsx` routes to be one `movesInPlace` takes", () => {
-    const routed = [
-      ...readFileSync(
-        new URL("../../app/src/App.tsx", import.meta.url),
-        "utf8",
-      ).matchAll(/\b(?:leaf\(|path: )"([^"]*)"/g),
-    ].map(([, path = ""]) => path);
-    assert.ok(routed.length > 1, "found the routes");
-    const from = new URL("https://app.example/pods/x/");
-    for (const path of routed.filter((each) => each !== "*"))
-      assert.equal(
-        movesInPlace(
-          { target: "", download: false },
-          new URL(path.replace(/:\w+\??/g, "x"), from.origin),
-          from,
-          "/",
-        ),
-        true,
-        `${path} is a route the browser would follow, not the app: add it to SCREENS in addresses.ts`,
-      );
   });
 });

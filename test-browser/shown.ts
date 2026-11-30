@@ -3,138 +3,27 @@ import { NEVER, TOOLS } from "cascade-runtime/app";
 import type { Page } from "playwright";
 
 const pageErrors = new WeakMap<Page, string[]>();
-const pageLogs = new WeakMap<Page, string[]>();
-const diagnosed = new WeakSet<object>();
 
 const LOG_LINES = 200;
 const LOG_LINE = 500;
-const TEXT_CHARS = 2_000;
 
-/** Adds `line`, dropping the oldest when more than LOG_LINES are held: the lines nearest a failure are the ones a diagnosis needs. */
-function keepLast(lines: string[], line: string): void {
-  lines.push(line);
-  if (lines.length > LOG_LINES) lines.shift();
-}
-
-/** The page, with what went wrong in it, and when, collected from now for a failure's message. */
+/** The page, with what went wrong in it collected from now for a failure's message. */
 export function watched(page: Page): Page {
   const said: string[] = [];
-  const log: string[] = [];
-  const started = Date.now();
-  const note = (kind: string, text: string): void =>
-    keepLast(
-      log,
-      `+${Date.now() - started} ms ${kind}: ${text.slice(0, LOG_LINE)}`,
-    );
-  const say = (text: string): void => keepLast(said, text.slice(0, LOG_LINE));
-  page.on("pageerror", (error) => {
-    say(error.message);
-    note("pageerror", error.stack ?? error.message);
-  });
+  const say = (text: string): void => {
+    said.push(text.slice(0, LOG_LINE));
+    if (said.length > LOG_LINES) said.shift();
+  };
+  page.on("pageerror", (error) => say(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") say(message.text());
-    if (message.type() === "error" || message.type() === "warning")
-      note(`console.${message.type()}`, message.text());
   });
-  page.on("requestfailed", (request) => {
-    const failed = `${request.url()}: ${request.failure()?.errorText ?? ""}`;
-    say(failed);
-    note("requestfailed", failed);
-  });
-  page.on("response", (response) => {
-    if (response.status() >= 400)
-      note("response", `${response.status()} ${response.url()}`);
-  });
+  page.on("requestfailed", (request) =>
+    say(`${request.url()}: ${request.failure()?.errorText ?? ""}`),
+  );
   pageErrors.set(page, said);
-  pageLogs.set(page, log);
   return page;
 }
-
-/** What a failed step on `page` needs beside its own message: the page's text now, and what the page has said since it was watched. */
-async function diagnosis(page: Page): Promise<string> {
-  const text = await page
-    .innerText("body", { timeout: 5_000 })
-    .then((body) => body.slice(0, TEXT_CHARS))
-    .catch((error: unknown) => `(unreadable: ${String(error)})`);
-  const log = pageLogs.get(page);
-  return [
-    `--- the page at ${page.isClosed() ? "(closed)" : page.url()}, the first ${TEXT_CHARS} characters of its text:`,
-    text,
-    `--- its pageerrors, console warnings and errors, failed requests and responses of 400 or more${log === undefined ? " (the page was not watched)" : ""}:`,
-    log === undefined || log.length === 0 ? "none" : log.join("\n"),
-    "--- end of the page's diagnosis",
-  ].join("\n");
-}
-
-/**
- * `stack` with `seen` after the message `was` at its header, the text after the first `: `; a stack with no message there
- * (an error with an empty message prints none) takes `seen` after its first line, the header.
- */
-function stackWith(stack: string, was: string, seen: string): string {
-  const first = stack.indexOf("\n");
-  if (was === "")
-    return first === -1
-      ? `${stack}\n${seen}`
-      : `${stack.slice(0, first)}\n${seen}${stack.slice(first)}`;
-  const at = stack.indexOf(`: ${was}`);
-  if (at === -1 || (first !== -1 && at > first)) return `${stack}\n${seen}`;
-  const end = at + 2 + was.length;
-  return `${stack.slice(0, end)}\n${seen}${stack.slice(end)}`;
-}
-
-/** `value` as text, however it prints: one with no string form (a null-prototype object, a Symbol) is named by its kind. */
-function describe(value: unknown): string {
-  try {
-    return String(value);
-  } catch {
-    return Object.prototype.toString.call(value);
-  }
-}
-
-/** Puts `seen` in `error`'s message and stack; false, with `error` as it was, when it cannot be changed (a frozen one). */
-function changed(error: Error, seen: string): boolean {
-  const stack =
-    error.stack === undefined
-      ? `${error.message}\n${seen}`
-      : stackWith(error.stack, error.message, seen);
-  const message = `${error.message}\n${seen}`;
-  try {
-    error.message = message;
-    error.stack = stack;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Does `doing`; a failure of it is thrown again with the page's diagnosis after its message, once however many steps
- * nest. The error thrown is the one rethrown, so its actual, expected and cause stay, and its message and its stack,
- * which is what node:test prints, each carry the diagnosis once.
- */
-export async function withDiagnosis<T>(
-  page: Page,
-  doing: () => Promise<T>,
-): Promise<T> {
-  try {
-    return await doing();
-  } catch (error) {
-    if (typeof error === "object" && error !== null && diagnosed.has(error))
-      throw error;
-    const seen = await diagnosis(page);
-    if (error instanceof Error && changed(error, seen)) {
-      diagnosed.add(error);
-      throw error;
-    }
-    const attached = new Error(
-      `${error instanceof Error ? error.message : describe(error)}\n${seen}`,
-      { cause: error },
-    );
-    diagnosed.add(attached);
-    throw attached;
-  }
-}
-
 /** The page's last changes of state, as `doing.ts` keeps them, with when they were read, for a failure's message. */
 async function traceOf(page: Page): Promise<string> {
   const now = await page.evaluate(() => Math.round(performance.now()));
@@ -145,25 +34,23 @@ async function traceOf(page: Page): Promise<string> {
  * Waits for try/ to finish its step, `timeout` ms at most; a page that reports an error, or never finishes, fails with
  * what it said and how it came to its state.
  */
-export function settled(page: Page, timeout = 120_000): Promise<void> {
-  return withDiagnosis(page, async () => {
-    try {
-      await page.waitForSelector(
-        'body[data-state="ready"], body[data-state="error"]',
-        { timeout },
-      );
-    } catch (error) {
-      throw new Error(
-        `try/ never finished: ${(pageErrors.get(page) ?? []).join("; ") || String(error)}\n${await traceOf(page).catch(() => "")}`,
-        { cause: error },
-      );
-    }
-    const state = await page.getAttribute("body", "data-state");
-    if (state !== "ready")
-      throw new Error(
-        `try/ is ${state ?? "in no state"} and says: ${(await page.textContent("main")) ?? ""} (because ${(await page.getAttribute("body", "data-error")) ?? "it gave no reason"}) ${(pageErrors.get(page) ?? []).join("; ")}\n${await traceOf(page)}`,
-      );
-  });
+export async function settled(page: Page, timeout = 120_000): Promise<void> {
+  try {
+    await page.waitForSelector(
+      'body[data-state="ready"], body[data-state="error"]',
+      { timeout },
+    );
+  } catch (error) {
+    throw new Error(
+      `try/ never finished: ${(pageErrors.get(page) ?? []).join("; ") || String(error)}\n${await traceOf(page).catch(() => "")}`,
+      { cause: error },
+    );
+  }
+  const state = await page.getAttribute("body", "data-state");
+  if (state !== "ready")
+    throw new Error(
+      `try/ is ${state ?? "in no state"} and says: ${(await page.textContent("main")) ?? ""} (because ${(await page.getAttribute("body", "data-error")) ?? "it gave no reason"}) ${(pageErrors.get(page) ?? []).join("; ")}\n${await traceOf(page)}`,
+    );
 }
 
 /** Does `act`, then waits for try/ to finish its step, which must have drawn the page in place, never loading one. */
