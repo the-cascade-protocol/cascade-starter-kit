@@ -1,8 +1,0 @@
-{
-  "about": "cascade-starter-kit, the app a person starts from on cascade-runtime: a template of React pages over a small server, its two add-ons (a chat with a model, and an MCP server), and `create-cascade-app`, the command that makes an app from them.",
-  "build": [
-    "The app's bundle for each target · vite build",
-    "Building try/, when the tables cannot be read · looks()",
-    "Moving the runtime pin · scripts/pin.mjs"
-  ]
-}
