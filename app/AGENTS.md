@@ -6,14 +6,14 @@ To add a screen:
    `pods/`, `tables/` and `encrypted-pods/` also goes in `SCREENS` there, or
    a link to it loads the page again instead of moving in place.
 2. Write it in a file of `src/`: its loader in `screen(…)`, its `…Screen` and
-   its `…Page`, as above.
+   its `…Page`.
 3. Give it a route in `App.tsx`, `leaf(path, loader, Screen)`, which gives it
-   the steps and the shell. A step of its own is one more entry of `steps`.
+   the steps and the shell. A step of its own is one more entry of `STEPS` in
+   `src/actions.tsx`.
 4. An operation of PodApi it needs that the screens do not call yet: its line
    in `PodApi` of `src/api.tsx`. A new operation is a change to PodApi
    in the runtime (`cascade-runtime/app`), which carries its input's schema and
-   its route; the Node target's typed client then knows its input and output,
-   and the browser target calls it in the page.
+   its route.
 
 Without Preflight, what Tailwind's docs assume is not so here: every `<button>`
 starts as the accent button of `@layer base`, so a utility-styled button keeps
@@ -57,13 +57,11 @@ An app never:
   `demoRemapFetch`; a hospital's sign-in page is at
   `http://127.0.0.1:<port>/<hospital>/authorize`.
   The records are the same, still named under `https://<hospital>.demo.invalid`.
-  Another tool reaches a hospital only by sending a `Forwarded: host=<hospital>.demo.invalid`
-  header; called directly, the port answers the sign-in page and a 404.
 
 ## WebMCP, the doors and the tiers
 
 On both targets the page offers a browser agent the same tools on every screen, through the browser's
-`document.modelContext` where it has one (`useTools` in `src/tools.ts`, mounted once in `App.tsx`; with none, the page
+`document.modelContext` where it has one (`WebTools` in `src/tools.ts`, mounted once in `App.tsx`; with none, the page
 offers nothing). The tools are the whole of `TOOLS`, every tool by its tier:
 
 - **free** tools run at once: the reads, and the `open_*` tools, which move the app in place through the router, as a

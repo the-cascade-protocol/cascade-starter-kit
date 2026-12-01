@@ -18,8 +18,8 @@ through what the installed package exports.
 ## The reverse check
 
 - **A breaking runtime change pairs by `Depends-On:`.** Its runtime-js PR body
-  carries `Depends-On: https://github.com/the-cascade-protocol/cascade-starter-kit/pull/N`
-  (the full URL; the short `owner/repo#N` form is rejected); the check then
+  carries `Depends-On: https://github.com/the-cascade-protocol/cascade-starter-kit/pull/N`;
+  the check then
   runs that PR's head instead of main. The runtime PR merges first, then the
   pair here moves the pin onto the new build.
 - **The pair here names the runtime PR back** (`Depends-On:
@@ -27,8 +27,6 @@ https://github.com/the-cascade-protocol/cascade-runtime-js/pull/N`).
 
 ## The freeze
 
-- **runtime-js no longer holds copies of the moved files,** so a change to one
-  is made here only.
 - **The app runs on `cascade-runtime/app` and `cascade-runtime/vite`,** libraries it depends on: this runtime's
   own aid to app builders, which a conforming runtime need not provide. PodApi, its hosts,
   the server's handler, the page functions and the words every app says the same way are the
