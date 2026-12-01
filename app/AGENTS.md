@@ -1,104 +1,5 @@
 # For an agent building on this app
 
-This app was made from the Cascade starter. The screens are yours to change;
-`cascade-runtime/app` is a library you depend on, this runtime's own aid to app
-builders (a conforming runtime need not provide it): PodApi, its hosts, the
-server's handler and the words every app says the same way. `cascade-runtime`
-keeps the pods, under `pods/<name>/`. The app
-starts with four, Alex Rivera's, Priya Natarajan's, Martin Okafor's (two
-FHIR reports of one variant, beside what ClinVar says today) and Tamsin Vale's
-(two pulls from Cascade North a year apart), loaded from the
-kits the package carries; `npm run reset` puts them back as they were made, and
-`npm run help` lists every command. The app is the starter's base; an add-on
-that `create-cascade-app --with` added (the chat, the MCP server) has its own
-section at the end of this file, and its commands are under "The starter".
-`npm run kit:export -- alex-rivera x-e12` copies one of Alex's downloads into
-the app as `apple_health_export`, and
-`npm run kit:export -- priya-natarajan kestrel-harbor-health-summary.xml` one
-of Priya's C-CDA files under its own name.
-
-The app is TypeScript throughout. Its pages are one React app, `index.html`
-and `src/`, routed by React Router and built by Vite (`vite.config.ts`, with
-`cascadeRuntime` of `cascade-runtime/vite`); every other file, the server and the
-commands among them, is a `.ts` that Node runs as it is, with no build (Node
-24 or later strips its types). `npm run typecheck` checks all of it. The
-app has two targets:
-
-- **On Node,** `npm start` builds it into `dist/` (again whenever a file it is
-  built from is newer) and serves it from `server/main.ts` at
-  `http://127.0.0.1:3000/?launch=<token>` (the address it prints, whose random
-  token the handler trades once for the cookie that `/api/`, `/tools` and
-  `/chat` ask for), over the pods in `pods/`; `npm run dev` serves the
-  sources through Vite in the same process instead, the pages redrawn on every
-  save. Its pages reach PodApi over HTTP: `src/hosts/http.ts` calls
-  `POST /api/<operation>` through `remoteApi` of `cascade-runtime/app`, and
-  `appHandler` of it answers, each input checked by its schemas. `server/app.ts`
-  is the server: it mounts the handler on Hono and gives it the pages. The
-  handler holds the guard and the launch's cookie (not asked at `/callback`,
-  which a hospital's cross-site redirect reaches without it), `/api/`,
-  `/tools`, `/callback` and `/world-date`, and `/chat` when the chat is added
-  (without it, `/chat` is a 404); `server/app.ts` serves the built pages.
-- **In a browser alone,** `npm run browser` (`server/browser.ts`) builds it
-  with Vite's `browser` mode into `dist-browser/`, with the kits' samples that
-  a first visit copies, and serves those files on 127.0.0.1; nothing answers
-  `/api/`. Its pages run PodApi in the page: `src/hosts/browser.ts` calls
-  `podApi` of `cascade-runtime/app` over `browserHost` and `cascade-runtime`'s
-  browser build, which the plugin copies beside the bundle with the demo hospitals' service worker, and
-  the pods are kept in the browser's storage. It has no chat.
-
-`src/main.tsx` picks the host by the build's mode and makes the router, React
-Router in data mode (`createBrowserRouter`, `<RouterProvider>`), from the
-routes of `App.tsx`. A screen reads in its route's `loader` and writes in its
-route's `action`, both over the host's PodApi, knowing neither host. The
-screens are in `src/`: `App.tsx` (the routes, and the shell around every
-screen), `shell.tsx` (the title bar, the sidebar and the boxes), `pod.tsx` (a
-pod's page), `entry.tsx`, `trend.tsx`, `classes.tsx`, `panel.tsx`,
-`tables.tsx`, `hospitals.tsx` (bringing in a record, the world's date) and
-`newpod.tsx` (a new pod, and an encrypted one's six words), with `parts.tsx`,
-`chart.tsx`, `screen.tsx`, `actions.tsx`, `doing.ts`, `look.ts`
-and `style.css`. What they say comes from `cascade-runtime/app`, from a pod's
-question rows to the names, dates and sentences a page draws, and from `said.ts`,
-the app's own: its tiles (`SECTIONS`, which the app hands to `podApi` and to
-the functions that read them), the chart's geometry and the words of its menus
-and forms. `addresses.ts` makes
-every address; a screen never builds one. Rewrite any of it as you like.
-
-**Reading.** Each screen's file has its loader (`podLoader`, `entryLoader`, …),
-wrapped in `screen(…)` of `screen.tsx`, and its `…Screen`, which draws
-`useRead()`, what the loader read, through a `…Page` that takes it as props.
-The loader returns the screen's `value` and the tab's `title`; a `Refusal` it
-meets is the screen's own "Not found", and an encrypted pod that will not open
-its unlock screen, drawn at the address asked for. What the tables say comes
-once the engine has warmed (`whenNamed` of `cascade-runtime/app`): while it warms, a loader hands the
-screen a promise for it, which `useLate()` draws once it settles, the part
-still to come marked `aria-busy` (`Pending` of `parts.tsx`) meanwhile.
-
-**Writing.** Every route has one action, `steps(host)` of `actions.tsx`, and
-a step is a form posted to the address shown: `PostButton` of `parts.tsx`, or
-a `StepForm` with `StepFields`, whose `intent` names the step and `doing` says
-what the page is doing while it runs. A step that moves the app returns the
-router's `redirect` (with `leaveNote` for a note above the next screen); one
-that stays returns nothing, and the router reads the screen again. A `Refusal`
-is returned as data, `{ refused }`, which the screen draws as "Not done" with
-its sentence, never as something gone wrong. A model's tools move and write
-through the router too (`useToolSteps`).
-
-**What the body says.** `body[data-state]` is written by `cascade-runtime/app`
-from the router: `watchRouter(router)` and the component `PageState` of `doing.ts`. It is `opening` until
-the first screen is drawn, `busy` (every button off, the doing line saying
-what) from the moment the router starts to read or run anything, and while a
-read says it is still under way (a connection followed), `ready` in the commit
-that draws what the router read, and `error`, with why in `data-error`, when a
-read or a step went wrong, a part that fills late among them. After a step,
-`ready` waits as well for the screen's `aria-busy` parts, so that nothing a
-step brought is drawn after it; after a plain move they fill in after it.
-Three other places write it, each for a moment the router does not see:
-`main.tsx` (an address outside the base, an app that could not start), the
-browser host's `pageBusy("Waiting for the pods to close…")` during a deletion,
-and `Screen`'s `pageReady()` just before it leaves for a hospital's sign-in page.
-`data-trace` keeps the last eight changes of state, each with where and who
-asked: a test that fails prints it.
-
 To add a screen:
 
 1. Give it an address in `addresses.ts`. A path that starts with none of
@@ -114,20 +15,6 @@ To add a screen:
    its route; the Node target's typed client then knows its input and output,
    and the browser target calls it in the page.
 
-Styling is Tailwind 4, set up in `src/style.css` (the plugin is in
-`vite.config.ts`). `@theme` there holds the colours, the one breakpoint (`md`,
-46rem) and the shadows; the dark colours redefine the same tokens under
-`prefers-color-scheme`, so `bg-panel` or `text-muted` follows the person's
-setting with no `dark:` variant. Preflight is not imported: the screens rely on
-the browser's own margins and lists, and `@layer base` holds the defaults every
-screen shares (the body, links, `h1` and `h2`, buttons, inputs, tables). Put
-utilities on the element; the strings several screens share are in
-`src/look.ts`. Keep a semantic class (`card`, `tile`, `change`, `dialog`,
-`chat-log`, a step's `now`) and every `data-*` beside the utilities: the tests
-and the page's own links select by them, and an element's class names are its
-address in the DOM contract. A box opens by the address's hash with `hidden
-target:grid`. `.pending`'s shimmer is the one rule left in `@layer components`.
-
 Without Preflight, what Tailwind's docs assume is not so here: every `<button>`
 starts as the accent button of `@layer base`, so a utility-styled button keeps
 a 1 px accent border unless it says `border-0` or another `border-*`; `ul` and
@@ -137,90 +24,6 @@ select by must not be a utility's name (`grid`, `table`, `hidden`, `block`):
 `.filter` on the pod page's filter box already collides, harmlessly because
 the utility's variables are empty, and stays because the tests select it.
 
-The app, `npm run ask` and every add-on reach the pods through
-`podApi(host, { sections: SECTIONS })` of `cascade-runtime/app`, plain JSON in
-and out, each operation with one input type, its route's schema (`Input` of
-`cascade-runtime/app`), and one output type (`Output`), which the handler also
-serves as `POST /api/<operation>`; `pod.ts` (`npm run pod:load`) writes pods with `replayKit` directly
-(`npm run reset`, through `resetAll` in `pods.ts`, loads them through `loadSample` of `cascade-runtime/app`),
-and `console.ts` opens a raw `Pod` through `openWithoutWords`;
-an encrypted pod is opened only by the app, with its six words (`src/newpod.tsx`,
-at `/encrypted-pods/<name>`), and `npm run ask` refuses it, as its host is
-`nodeHost({ opensEncrypted: false })` of `cascade-runtime/app`, and `console.ts` refuses it too;
-`TOOLS` of `cascade-runtime/app` is the one list of tools a model reaches the app by, each
-calling `podApi`'s operations only. A tool takes one `kind` of act (`ReadingPodsOrTables`, `MovingTheAppsView`,
-`MakingAPodThatIsNotEncrypted`, `ChangingTheAppsTablesOrSettings`), and its consent `tier` is the one the protocol gives
-that kind (`TIER_OF_KIND` of `cascade-runtime/tools`, from the vocabulary's `cascade:consentTier`), never one written
-beside the tool: `free` reads
-(`list_pods`, the change tools, `ask` and `reference_table_checks`, which are `TOOLS` of `cascade-runtime/tools` run over `podApi` as its `PodReads`; and `worth_a_look`) and moves the app
-(`open_pod`, `open_trend`, `open_entry`, `open_classes`, `open_panel`, `open_table`, through the door's `open` and its own addresses), and `ask` writes,
-which the person confirms first (`make_pod`, never encrypted; `check_tables`; `set_world_date`). `NEVER` is what
-no tool calls, each with its `kind` of act, which the protocol puts at `never`: `makePod` with `encrypt`, `waiting`,
-`waitingWords`, `confirmWords`, `unlock` and `lock` (`MakingUnlockingOrLockingAnEncryptedPod`), `connect`
-(`SigningInAtASource`), `bring` (`ImportingRecordsFromASource`), `deleteAll` and `resetAll` (`DeletingPods`). `ask` takes the runtime's `format: "compact"` (the whole pod as tab-separated pages, each page's `next` being the input of the page after) and `offset`, handed to the runtime's `ask` tool unchanged; the Node host makes the compact read (`compact` of `nodeHost`, `podReads` of `cascade-runtime/tools/node` over the pod the app has open), the browser host has none and refuses it. WebMCP (`src/tools.ts`), on both
-targets and every screen, offers every tool by its tier (the last section says how). A model reached
-by any door sends what the tools return to its provider when it is hosted:
-never point one at a person's own pod without their say. The starter holds only
-made-up records (the kits, the demo hospitals); before connecting real records,
-decide whether a hosted model may see them.
-A pod's page also brings in a record from a hospital of the test directory
-(`src/hospitals.tsx`). On Node the person signs in on the hospital's own page
-in the same tab, and `signIns` of `cascade-runtime/app` receives the redirect on `/callback`,
-which goes back to the pod's page with the connection in a box over it
-(`?connection=<n>#connection`); in a browser the sign-in opens in a popup that
-returns to `signed-in.html`. The demo hospitals, in `demo-hospital/`, are
-pretend: on Node they answer on a loopback port of their own (`serveDemo`), in
-a browser from the service worker the build carries.
-The title bar's File menu runs `podApi`'s `deleteAll` and `resetAll`; both keep
-the reference tables, and on Node `resetAll` then loads the kits through
-`restoreKits` of `cascade-runtime/app`, as `npm run reset` does; Help, About says the app's
-name and version and the `cascade-runtime` it runs on.
-Under the pods, the sidebar lists the sources of the reference tables the pods
-are matched with (`sourcesOf(held())`, from `tablesBeside`). `/tables/<id>/`
-shows a source: its publisher, licence and freshness, a search over all its
-tables (`search()`, `?q=&page=`, 50 codes a page) and the tables it publishes;
-with `?code=<code>`, a code's page (`facts()`), which links to the code's own
-page at its publisher where its code system has one. For a table's id it shows that
-table alone, with which pods use which version (`uses()`). Check now runs
-`podApi`'s `checkTables`.
-A pod's page names each record by its code's name in those tables
-(`about(codesOf(answers))`, gathered by `codesSaid`), else by the record's own
-text, and tags a retired code. Above the tiles, "Worth a look" (`worthALook`
-of `said.ts`, drawn in `pod.tsx`) lists what needs review, each report that differs from
-ClinVar today and each pair of medications that share an ingredient, each line
-linking to its entry; a line, a row and an entry carry the same tag (`TAGS`).
-Below it, "What changed" (in `pod.tsx`, over the changes `podApi`'s `answers`
-finds in the pod's medication history and lab results) has a card for each change after a
-medication started or stopped, in `CHANGED`'s words, which state an order and a
-comparison of means and never a cause; each card links to its results
-(`#change-<key>`) and to the trend at `/pods/<name>/trend?test=<LOINC>&medication=<RxNorm>`
-(`trend.tsx`, over `podApi`'s `trend`; `addresses.ts` makes the address, and
-`trendPath` in `pods.ts` gives it to the scripts). A pod that has been imported twice or more adds, under the cards,
-"Where this comes from" (`howOf`, over `pod/What each import brought in`, `record/Its revisions, in the order they arrived` and
-`record/What each version says`): the imports in order, each with its source, its retrieved date and what it brought
-in, and the medication's versions with what differs between them. Alex's, Priya's and Martin's pods
-hold too little for a card; Tamsin's holds one, and so does a story patient's:
-Ines Calloway, at Cascade North, by "+ New pod" and "Sign in at Cascade North". `open_trend` of `TOOLS` is the trend as a tool
-a model can call; a model reaches the trend by it, or through each
-`find_changes` finding's `view` address.
-A row of a tile's table opens its entry at
-`/pods/<name>/entries/<id>`: what it is, where it came from (a line for each
-document its records were derived from) and what else is known, which is what
-Cascade did with it and what the tables say of its codes, each claim naming its
-table and version. The page finds the entry by the last part of its IRI
-(`entryId`); it never builds an IRI from an address. A genetic variant is a tile
-and an entry like any other: its entry shows each of its reports, with the lab
-it came from, beside what ClinVar says today (`variantClassification()`,
-`pod.agreement()` and `labels()`, gathered by `variantsSaid`), read from the
-app's current version of the series, with its credit; when that finds one
-variation and a ClinVar names series holds its name, the entry is called by that
-name, protein change included; it records nothing in the pod. A pod with active medications links to `/pods/<name>/classes`, its medicines
-by class (`pod.medicationClasses()`, the classes named by `classesSaid`): the
-classes the tables give each, one class alone at `?class=<class IRI>`, which
-medicines are in none, and which have a class left out because the sources class
-their ingredient's forms differently; a lab result coded in LOINC is named by LOINC's long common
-name, and a code's page in the tables shows a panel's members and the classes of a
-medication.
 Stop the app's server
 with Ctrl+C in its terminal, or by the process you started, never by killing
 every Node process.
@@ -237,40 +40,6 @@ An app never:
 
 ## The starter
 
-This app was made from a starter: the screens are yours to change, and
-`cascade-runtime/app` is a library you depend on, this runtime's own aid to app
-builders (a conforming runtime need not provide it). The pods stay under
-`pods/<name>/`. It is made with four,
-`alex-rivera`, `priya-natarajan`, `martin-okafor` and `tamsin-vale`.
-
-- `npm run help` lists every command.
-- `npm run reset` removes every pod and loads those four again.
-- `npm start` builds the app (`index.html`, `src/`, by `vite.config.ts`) into
-  `dist/` when it has none or a file it is built from is newer, and serves it
-  from `server/main.ts` on `PORT` (3000 if unset), with PodApi at `/api/`;
-  stop it with Ctrl+C or by its process, never
-  by killing every Node process. A pod's page links to bringing in a record from
-  a hospital of the test directory: `signIns` of `cascade-runtime/app` signs in,
-  receiving the redirect on `/callback`. An option to an npm script goes after
-  `--`.
-- `npm run dev` serves the same app from its sources through Vite, in the same
-  process, the pages redrawn on every save.
-- `npm run browser` builds the app to run in a browser alone into
-  `dist-browser/` (`server/browser.ts`), PodApi in the page and the runtime
-  beside it as files, with each kit's sample, which a first visit copies into
-  the browser; it names them to the build in `CASCADE_SAMPLES`. It then serves
-  the folder on `PORT` (3000 if unset), with no `/api/` and no chat. Making the
-  samples takes about a minute, and a port already in use stops it only once
-  they are made: stop what holds the port, or set `PORT` to another.
-- `npm run build` builds the app into `dist/` for `server/main.ts`, as
-  `npm start` does when it needs to.
-- `npm run typecheck` checks the TypeScript of the app's pages
-  (`tsconfig.json`) and of its server, its commands and its build
-  (`tsconfig.node.json`).
-- `npm test` runs the app's own tests (`test/`, on Vitest) in seconds; see
-  "The app's tests" below.
-- `npm run test:e2e` runs the one browser test (`e2e/`, on Playwright), which
-  needs Chromium: `npx playwright install chromium` once.
 - `npm start` with `CASCADE_WORLD_DATE` set (`YYYY-MM-DD`, or an instant with
   its timezone) makes the demo hospitals answer with their records as they
   stood at the end of that day, and say so on their sign-in page; without it
@@ -290,54 +59,6 @@ builders (a conforming runtime need not provide it). The pods stay under
   The records are the same, still named under `https://<hospital>.demo.invalid`.
   Another tool reaches a hospital only by sending a `Forwarded: host=<hospital>.demo.invalid`
   header; called directly, the port answers the sign-in page and a 404.
-- `npm run pod:load -- <kit> [--through <step>] [--as <name>]` replays a kit's
-  story into `pods/<name>/`: `alex-rivera` is Alex Rivera's, from Apple Health
-  exports, `priya-natarajan` Priya Natarajan's, from exports and C-CDA files
-  together, `martin-okafor` Martin Okafor's, two FHIR reports of one
-  variant beside what ClinVar says today, and `tamsin-vale` Tamsin Vale's, two
-  pulls from Cascade North a year apart with her metformin stopped between
-  them, on the app's tables like any pod it creates. `--through J1`
-  stops Alex's after her first export, leaving the rest to `import`.
-- `npm run pod:new <name>` makes an empty pod.
-- `npm run pod:reset <name>` removes a pod.
-- `npm run ask -- [--pod <name>] "<question>"` prints a question's rows.
-- `npm run console -- [--pod <name>]` opens a REPL with the pod as `pod`.
-- `npm run kit:export -- <kit> <download>` copies a download into the app, for
-  `look`: `alex-rivera x-e12` as `apple_health_export`, and
-  `priya-natarajan kestrel-harbor-health-summary.xml` as that file.
-- `npm run patient:add -- <hospital id> <file>` checks a patient's file and
-  writes it to `people/<patient id>/sources/<hospital id>/fhir.json`, with
-  the person's `person.json` (name, birth date and gender, from the Patient)
-  when they have none. The app's own hospitals are folders of `hospitals/`,
-  each named for its `fhirBase` host's first label and holding only its
-  `hospital.json` (the package's `cascade-north` is the model; its `fhirBase`
-  must be on a `.demo.invalid` host); its people are folders of `people/`. The
-  app loads both at start with the package's, and refuses a source whose
-  Patient disagrees with its `person.json`. The file is a FHIR Bundle:
-  a `collection`, written as it is and present at every date; a `history`, one
-  entry per version with its `response.lastModified`; or a `collection` whose
-  entries carry `"shorthand": { "active": "2022-03-01", "stopped": "2024-04-15" }`
-  beside `resource`, which the command compiles to a `history`. A
-  `MedicationStatement` or a `Condition` with `stopped` becomes two versions,
-  and an entry without `shorthand` is placed at its own clinical date. It
-  refuses a stop it cannot date, and a patient already there.
-
-## The app's tests
-
-Run `npm test` after a change; it takes a few seconds. The tests are examples to copy: each shows one behaviour, on the
-smallest input that shows it, and asserts what it means, never bytes or a whole file.
-
-- The app ships no unit test of its own: PodApi, the handler and the tool list are tested in cascade-runtime. `npm test`
-  passes with none; a test you add to `test/` is run by it.
-- `e2e/pod.test.ts` is the one browser test, on Playwright: it starts the app with `npm start`, opens Alex Rivera's pod
-  and waits for the page to say it is ready (`body[data-state="ready"]`, never `main`'s text), then looks for its
-  tiles (`.tiles .tile`), as two steps of one test. A failure prints `body[data-trace]`, the page's last changes of state. Chromium is not
-  downloaded by `npm install`; `npx playwright install chromium` once, then `npm run test:e2e`.
-
-To add a test, write a `*.test.ts` in `test/` (`import { describe, expect, it } from "vitest"`); Vitest runs everything
-there (`vitest.config.ts`). Import the app's files by their `.ts` names. Name a `describe` for what the app can do and the
-API it does it with (`Serving PodApi to the app's pages · POST /api/<operation>`), a second `describe` for the situation
-(`with Alex Rivera's kit replayed through its second import`), and an `it` that completes "it …" with one outcome.
 
 ## WebMCP, the doors and the tiers
 
@@ -352,10 +73,6 @@ offers nothing). The tools are the whole of `TOOLS`, every tool by its tier:
   route's action, which reads the screen again; Cancel, or leaving the pod, answers `{ refused: "The person said no" }`
   and writes nothing.
 - the **never** list (`NEVER` of `cascade-runtime/app`) is no tool in any door.
-
-With a pod shown, a tool of one pod takes it as given; on a screen with none (the tables, a locked pod) it takes the
-pod's name as `pod`. `open_pod` always takes the name. The tools are offered again only when the pod shown changes, and
-taken away in the commit that draws the next one.
 
 The list is one, whatever door offers it: WebMCP (`src/tools.ts`) offers every tool, and each add-on that is a door
 (the chat, the MCP server) says below which it offers. The Node page
