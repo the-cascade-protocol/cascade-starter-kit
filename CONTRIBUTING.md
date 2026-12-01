@@ -1,48 +1,20 @@
 # Contributing to cascade-starter-kit
 
-Thank you for helping. This repository holds the app a person starts from on
-[cascade-runtime](https://github.com/the-cascade-protocol/cascade-runtime-js): the template, the same app in a browser (`try/`),
-the two add-ons (a chat with a model, and an MCP server), and `create-cascade-app`, the command that makes an app from
-them. [`README.md`](README.md) names the parts, and [`CLAUDE.md`](CLAUDE.md) (with [`AGENTS.md`](AGENTS.md)) holds the
+[`README.md`](README.md) names the parts, and [`CLAUDE.md`](CLAUDE.md) (with [`AGENTS.md`](AGENTS.md)) holds the
 rules a change here follows; read it before you add a test or touch the runtime pin.
 
 Report a security problem privately, by email to contact@cascadeprotocol.org, never in a public issue.
 
-## Set up
+## The runtime pin
 
-You need Node.js 24 or newer and git.
-
-```sh
-git clone git@github.com:<you>/cascade-starter-kit.git
-cd cascade-starter-kit
-npm ci
-```
-
-Dependencies are pinned exactly. The one that matters most is the runtime: `app/package.json` pins
-`cascade-runtime`, a `build-<sha>` pre-release of
+`app/package.json` pins `cascade-runtime`, a `build-<sha>` pre-release of
 [cascade-runtime-js](https://github.com/the-cascade-protocol/cascade-runtime-js), and every test runs on it. Do not edit the pin by
 hand. On a branch, `node scripts/pin.mjs <runtime-js commit>` moves it and `package-lock.json` together; commit the two
 files and open a pull request, and its checks run on the new build.
 
-## Run the tests
-
-These are the commands CI runs:
-
-```sh
-npm run typecheck
-npm run lint
-npm test
-```
-
-`npm run format` fixes what the formatting check in `npm run lint` finds. Run all of the suite before you push;
-pass node's own test flags through it to narrow a run, for example `npm test -- --test-name-pattern="<words>"`.
-
-The browser tests, which run `try/` and the chat add-on in Chromium, are slower and need Playwright's browser, which you install once:
-
-```sh
-npx playwright install --only-shell chromium
-npm run test:browser
-```
+Pass node's own test flags through `npm test` to narrow a run, for example `npm test -- --test-name-pattern="<words>"`.
+The browser tests need Playwright's browser, installed once with `npx playwright install --only-shell chromium`, then
+`npm run test:browser`.
 
 ## What a pull request must pass
 
@@ -59,9 +31,6 @@ CI runs on every pull request. This repository's policy is that a pull request i
   two repositories").
 
 ## Commits and pull requests
-
-Use conventional commits: `feat(app): ...`, `fix(try): ...`. Why a change was made goes in its message, never in a
-comment in the file.
 
 Write the pull request description so a reader can tell what changed and why. Do not put a closing keyword (`closes`,
 `fixes`, `resolves`) before an issue the pull request does not finish: GitHub closes it whatever the rest of the

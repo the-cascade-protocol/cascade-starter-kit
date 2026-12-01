@@ -7,10 +7,7 @@ to load, make, remove and ask pods. The screens are yours to change;
 builders (a conforming runtime need not provide it), and `cascade-runtime` keeps the
 pods: this app never writes a pod's files itself.
 
-It is written in TypeScript, on [React](https://react.dev) with
-[React Router](https://reactrouter.com), built by [Vite](https://vite.dev);
-its server is [Hono](https://hono.dev). Node 24 or later runs its `.ts`
-files as they are. It is the starter's base: `create-cascade-app --with chat`
+Node 24 or later runs its `.ts` files as they are. `create-cascade-app --with chat`
 adds a chat with a model, and `--with mcp` an MCP server, each with its section
 at the end of this file.
 
@@ -75,11 +72,6 @@ Ines Calloway, a made-up patient at Cascade North, does: her LDL is lower after
 atorvastatin started. "+ New pod", Ines Calloway, "Sign in at Cascade North" and
 "Bring it into … pod" make that pod.
 
-The title bar has two menus. File has "Delete all data", which removes every
-pod, and "Reset all data", which does what `npm run reset` does; each first
-asks you to confirm. Help has "About": this app's name and version, the
-`cascade-runtime` it runs on, and where its code is.
-
 The server answers on `127.0.0.1` only, at the port in `PORT`, or 3000. It sees
 a pod loaded while it runs; after `pod:reset` of a pod it has shown, restart it.
 On Windows a pod it has open cannot be removed: stop it before that `pod:reset`.
@@ -142,14 +134,6 @@ every screen of both targets, an `ask` write only after the page's own Allow.
 `npm run help` lists every command with what it does. An option to an npm
 script goes after `--`, or npm keeps it for itself.
 
-- `npm run dev` serves the app as `npm start` does, from its sources through
-  Vite, the pages redrawn whenever a file is saved.
-- `npm run build` builds the pages into `dist/`, as `npm start` does when they
-  are older than their sources.
-- `npm run reset` removes every pod and loads Alex's, Priya's, Martin's and Tamsin's again, as
-  the File menu's "Reset all data" does: both load the kits through
-  `restoreKits` of `cascade-runtime/app`.
-- `npm run pod:new <name>` makes an empty pod.
 - `npm run pod:load -- <kit> [--through <step>] [--as <name>]` replays a kit's
   story into `pods/<name>/`. One app can hold a kit at two points:
   `npm run pod:load -- alex-rivera --through J24 --as alex-rivera-j24` beside
@@ -160,12 +144,10 @@ script goes after `--`, or npm keeps it for itself.
   that file.
 - `ask` and `console` need `--pod <name>` whenever the app has more than one
   pod, as a made app does; it may be left out only when there is exactly one.
-- `npm run typecheck` checks the TypeScript of every file of the app.
-- `npm test` runs the app's own tests (`test/`, on [Vitest](https://vitest.dev)); the app ships none, since PodApi,
-  the server's handler and the tool list are tested in cascade-runtime. A test you add runs in seconds.
-- `npm run test:e2e` runs one browser test (`e2e/`, on [Playwright](https://playwright.dev)): it starts the app, opens
-  Alex Rivera's pod and checks its first tiles draw. Install the browser it uses once, with
-  `npx playwright install chromium`; `npm install` does not download it.
+- `npm test` runs the app's own tests (`test/`); the app ships none, since PodApi,
+  the server's handler and the tool list are tested in cascade-runtime.
+- `npm run test:e2e` needs the browser installed once, with `npx playwright install chromium`; `npm install` does not
+  download it.
 
 ## The files
 
@@ -190,18 +172,8 @@ which Node runs as it is.
   the reference tables the pods are matched with; `/tables/<id>/` shows one
   with a search, and Check now reads their feeds again.
 - `said.ts`: what the pages say that is the app's own: its tiles, the chart's geometry and the words of its menus
-  and forms. The rest of what they say, from a pod's answers to sentences, rows and tags, is `cascade-runtime/app`'s.
-  `addresses.ts` is every address of the app.
-- `server/`: `npm start`'s server, on [Hono](https://hono.dev): `main.ts`
-  starts it, `app.ts` mounts `appHandler` of `cascade-runtime/app`, which serves every operation of
-  PodApi as `POST /api/<operation>`, JSON in and out, the tool list's reads for the page, and
-  refuses another site's requests, and gives it the pages. `demo-hospitals.ts` gives PodApi the demo hospitals the
-  server answers. `browser.ts` is `npm run browser`, which makes the samples with `looks` of
-  `cascade-runtime/vite` and the app's tiles.
+  and forms. `addresses.ts` is every address of the app.
+- `server/`: `npm start`'s server; `app.ts` mounts `appHandler` of `cascade-runtime/app`.
 - `demo-hospital/`: the pretend hospitals, a package of this app's own.
-- `pods.ts`: what the commands share: where pods live, which one a command works on, deleting them and loading the
-  kits again, and the addresses of a pod's page and its trend.
-- `pod.ts`, `kit.ts`, `ask.ts`, `console.ts`, `patient.ts`: the commands, and
-  `help.ts`, which lists them with what `help.json` says of each.
 - `AGENTS.md`: for a coding agent building on this app. The full guide to
   `cascade-runtime` is in `node_modules/cascade-runtime/guide/AGENTS.md`.
