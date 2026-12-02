@@ -36,7 +36,7 @@ import {
 import * as oxigraph from "oxigraph";
 import { installedParts } from "cascade-runtime/fixtures";
 import { codeStems, terms } from "cascade-runtime/terms";
-import { openPodWith } from "cascade-runtime/published";
+import { openPodWith, samplesToPublish } from "cascade-runtime/published";
 import { type Served, servePages } from "../try/build/serve.js";
 import { importClaimingEveryProfile } from "../test/claiming.js";
 import {
@@ -425,6 +425,10 @@ before(async () => {
   } finally {
     await rm(copy, { recursive: true, force: true });
   }
+  const { kits } = await samplesToPublish();
+  SAMPLE_SLUGS = [...kits.keys()].sort();
+  SAMPLE_PODS = SAMPLE_SLUGS.map((slug) => kits.get(slug) ?? slug);
+  assert.ok(SAMPLE_SLUGS.length > 0, "samplesToPublish names no sample");
   joined = await nodeJoin("Marsh");
   tobias = await nodeJoin("Fenn");
   served = await servePages(PAGES);
@@ -577,14 +581,14 @@ async function drawnAt(page: Page, what: string): Promise<number> {
 const median = (values: readonly number[]): number =>
   [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
-/** The sample pods the app copies on a first visit and on Reset all data, as the left list shows them. */
-const SAMPLE_PODS = [
-  "Alex Rivera",
-  "Martin Okafor",
-  "Priya Natarajan",
-  "Sam Rivera",
-  "Tamsin Vale",
-];
+/** The folders of the sample pods the app copies on a first visit and on Reset all data, as `samplesToPublish` makes them, in the order the app lists them. */
+let SAMPLE_SLUGS: string[] = [];
+/** Their names, as the left list shows them. */
+let SAMPLE_PODS: string[] = [];
+
+/** The request for any sample's pod files, which a test blocks so that no sample copies. */
+const sampleRequest = (): RegExp =>
+  new RegExp(`/(${SAMPLE_SLUGS.join("|")})/pod[/.]`);
 
 /** The samples the new-pod box offers to load, by folder. */
 const loadable = (page: Page): Promise<string[]> =>
@@ -868,7 +872,7 @@ describe("Opening try/ for the first time · try/", () => {
           "Alex Rivera",
         );
       });
-      await t.test("lists the five sample pods on the left", async () => {
+      await t.test("lists the sample pods on the left", async () => {
         assert.deepEqual(await texts(page, "nav a"), SAMPLE_PODS);
       });
       await t.test("offers no sample to load", async () => {
@@ -964,7 +968,7 @@ describe("Opening try/ for the first time · try/", () => {
       await t.test("opens that sample", async () => {
         assert.equal(await page.textContent("main h1"), "Martin Okafor");
       });
-      await t.test("copies all five samples", async () => {
+      await t.test("copies all the samples", async () => {
         assert.equal((await texts(page, "nav a")).length, SAMPLE_PODS.length);
       });
     } finally {
@@ -1022,8 +1026,7 @@ describe("Opening try/ for the first time · try/", () => {
     const context = await browser.newContext();
     try {
       const page = watched(await context.newPage());
-      const samples =
-        /\/(alex-rivera|martin-okafor|priya-natarajan|tamsin-vale)\/pod[/.]/;
+      const samples = sampleRequest();
       await page.route(samples, (route) => route.abort());
       await page.goto(`${served.url}${AT.home}`);
       await settled(page);
@@ -1044,12 +1047,7 @@ describe("Opening try/ for the first time · try/", () => {
       await t.test(
         "offers each sample to load in the new-pod box",
         async () => {
-          assert.deepEqual(await loadable(page), [
-            ALEX,
-            "martin-okafor",
-            "priya-natarajan",
-            "tamsin-vale",
-          ]);
+          assert.deepEqual(await loadable(page), SAMPLE_SLUGS);
         },
       );
 
@@ -1068,10 +1066,7 @@ describe("Opening try/ for the first time · try/", () => {
     const context = await browser.newContext();
     try {
       const page = watched(await context.newPage());
-      await page.route(
-        /\/(alex-rivera|martin-okafor|priya-natarajan|tamsin-vale)\/pod[/.]/,
-        (route) => route.abort(),
-      );
+      await page.route(sampleRequest(), (route) => route.abort());
       await page.goto(`${served.url}${AT.home}`);
       await settled(page);
       const outcome = await page.evaluate(async () => {
@@ -1393,16 +1388,13 @@ describe("Keeping pods in the browser · indexedDB", () => {
         assert.deepEqual(await texts(page, "nav a"), []);
       });
       await fromFile("Reset all data");
-      await t.test(
-        "lists the five samples again on Reset all data",
-        async () => {
-          assert.deepEqual(await texts(page, "nav a"), SAMPLE_PODS);
-        },
-      );
+      await t.test("lists the samples again on Reset all data", async () => {
+        assert.deepEqual(await texts(page, "nav a"), SAMPLE_PODS);
+      });
       await t.test("says which pods are back", async () => {
         assert.equal(
           await page.textContent("main .note"),
-          "Reset: Alex Rivera, Martin Okafor, Priya Natarajan, Sam Rivera and Tamsin Vale are back.",
+          `Reset: ${SAMPLE_PODS.slice(0, -1).join(", ")} and ${SAMPLE_PODS.at(-1)} are back.`,
         );
       });
     } finally {
