@@ -577,6 +577,15 @@ async function drawnAt(page: Page, what: string): Promise<number> {
 const median = (values: readonly number[]): number =>
   [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
+/** The sample pods the app copies on a first visit and on Reset all data, as the left list shows them. */
+const SAMPLE_PODS = [
+  "Alex Rivera",
+  "Martin Okafor",
+  "Priya Natarajan",
+  "Sam Rivera",
+  "Tamsin Vale",
+];
+
 /** The samples the new-pod box offers to load, by folder. */
 const loadable = (page: Page): Promise<string[]> =>
   page.$$eval('#new-pod input[name="pod"]', (found) =>
@@ -831,7 +840,7 @@ async function wordsKept(page: Page, words: readonly string[]) {
 
 /**
  * try/ is the app built to run in a browser alone, with no server: its pods are kept in the browser. A first visit
- * copies four sample pods and opens the first, drawing from answers published with the samples while the engine (the
+ * copies the sample pods and opens the first, drawing from answers published with the samples while the engine (the
  * part that queries a pod) loads behind.
  */
 describe("Opening try/ for the first time · try/", () => {
@@ -859,13 +868,8 @@ describe("Opening try/ for the first time · try/", () => {
           "Alex Rivera",
         );
       });
-      await t.test("lists the four sample pods on the left", async () => {
-        assert.deepEqual(await texts(page, "nav a"), [
-          "Alex Rivera",
-          "Martin Okafor",
-          "Priya Natarajan",
-          "Tamsin Vale",
-        ]);
+      await t.test("lists the five sample pods on the left", async () => {
+        assert.deepEqual(await texts(page, "nav a"), SAMPLE_PODS);
       });
       await t.test("offers no sample to load", async () => {
         assert.deepEqual(await loadable(page), []);
@@ -960,8 +964,8 @@ describe("Opening try/ for the first time · try/", () => {
       await t.test("opens that sample", async () => {
         assert.equal(await page.textContent("main h1"), "Martin Okafor");
       });
-      await t.test("copies all four samples", async () => {
-        assert.equal((await texts(page, "nav a")).length, 4);
+      await t.test("copies all five samples", async () => {
+        assert.equal((await texts(page, "nav a")).length, SAMPLE_PODS.length);
       });
     } finally {
       await link.close();
@@ -1346,13 +1350,7 @@ describe("Keeping pods in the browser · indexedDB", () => {
         async () => {
           assert.deepEqual(
             (await texts(page, "nav a")).sort(),
-            [
-              "Alex Rivera",
-              "Martin Okafor",
-              "Priya Natarajan",
-              "Tamsin Vale",
-              MADE,
-            ].sort(),
+            [...SAMPLE_PODS, MADE].sort(),
           );
         },
       );
@@ -1396,20 +1394,15 @@ describe("Keeping pods in the browser · indexedDB", () => {
       });
       await fromFile("Reset all data");
       await t.test(
-        "lists the four samples again on Reset all data",
+        "lists the five samples again on Reset all data",
         async () => {
-          assert.deepEqual(await texts(page, "nav a"), [
-            "Alex Rivera",
-            "Martin Okafor",
-            "Priya Natarajan",
-            "Tamsin Vale",
-          ]);
+          assert.deepEqual(await texts(page, "nav a"), SAMPLE_PODS);
         },
       );
       await t.test("says which pods are back", async () => {
         assert.equal(
           await page.textContent("main .note"),
-          "Reset: Alex Rivera, Martin Okafor, Priya Natarajan and Tamsin Vale are back.",
+          "Reset: Alex Rivera, Martin Okafor, Priya Natarajan, Sam Rivera and Tamsin Vale are back.",
         );
       });
     } finally {
