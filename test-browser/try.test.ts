@@ -164,6 +164,9 @@ const ENGINE = /\/web_bg\.wasm$/;
 /** The files a table's rows are read from, which the engine reads once it is ready. */
 const TABLE_ROWS = /\/components\/tables\/[^/]+\.(nq\.gz|codes\.json)$/;
 
+/** An adapter's module, in its folder among the components. */
+const MODULE = "dist/adapter.js";
+
 type Answers = Record<string, Row[]>;
 interface Person {
   readonly name: string;
@@ -1546,7 +1549,7 @@ describe("Menus and the About box · File, Help, #about", () => {
 
 /**
  * In a browser a person picks a folder or a file; `pod.look()` and `pod.import()` take the picked files where Node
- * takes a path. The Bridge, which converts an export by its adapter, runs in a Web Worker so the page stays live.
+ * takes a path. An export is converted by its adapter's module, which the first import reads from the package.
  */
 describe("Importing files a person picks · pod.look(), pod.import()", () => {
   test("when a person picks an Apple Health export's folder, then a C-CDA file", async (t) => {
@@ -1559,9 +1562,6 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
         readonly commit: string;
       }[];
     };
-    const carried = packed.components.map(
-      ({ repository, commit }) => `${repository}/tree/${commit}/`,
-    );
     const vocabulary = packed.components.find(
       ({ repository }) => repository === config.vocabulary.repository,
     );
@@ -1602,40 +1602,12 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
 
     const page = watched(await browser.newPage());
     try {
-      await page.addInitScript(() => {
-        const loads: string[] = [];
-        (globalThis as unknown as { bridgeLoads: string[] }).bridgeLoads =
-          loads;
-        const post = Worker.prototype.postMessage as (
-          this: Worker,
-          ...args: unknown[]
-        ) => void;
-        Worker.prototype.postMessage = function (
-          this: Worker,
-          message: unknown,
-          ...rest: unknown[]
-        ) {
-          const request = (
-            message as {
-              request?: {
-                op?: string;
-                adapter?: { iri: string };
-                vocabulary?: { iri: string };
-              };
-            }
-          )?.request;
-          if (request?.op === "load")
-            loads.push(
-              ...[request.adapter?.iri, request.vocabulary?.iri].flatMap(
-                (iri) => iri ?? [],
-              ),
-            );
-          return post.call(this, message, ...rest);
-        };
-      });
-      let workers = 0;
-      page.on("worker", (worker) => {
-        if (worker.url().endsWith("/wasm-worker.js")) workers += 1;
+      /** Each adapter's module the page asked for, by where it is served, in the order asked. */
+      const modulesRead: string[] = [];
+      page.on("request", (request) => {
+        const { pathname } = new URL(request.url());
+        if (pathname.endsWith(`/${MODULE}`))
+          modulesRead.push(pathname.slice(pathname.indexOf("/components/")));
       });
       const tablesWorker = page.waitForEvent("worker", {
         predicate: (worker) => worker.url().endsWith("/tables-worker.js"),
@@ -1666,15 +1638,21 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
         (globalThis as unknown as { pod: Pod }).pod = await openPod();
       });
 
-      const adapters = config.adapters.map(
-        ({ repository }) =>
-          carried.find((iri) => iri.startsWith(`${repository}/tree/`)) ?? "",
-      );
-      /** What each pick's look and import gave, the workers started once the first look was done, and the adapters loaded by the end of each import. */
+      /** Where the page reads the module of each adapter the app follows: its folder among the components, by its commit. */
+      const adapters = config.adapters
+        .map(({ repository }) => {
+          const commit = packed.components.find(
+            (component) => component.repository === repository,
+          )?.commit;
+          assert.ok(commit, `the package carries no ${repository}`);
+          return `/components/${repository.slice(repository.lastIndexOf("/") + 1)}/${commit}/${MODULE}`;
+        })
+        .sort();
+      /** What each pick's look and import gave, and the modules read once the first look was done and by the end of each import. */
       const looks: unknown[] = [];
       const imports: After[] = [];
-      let workersAfterLook = -1;
-      const loadedAfter: Set<string>[] = [];
+      let readAfterLook: string[] | undefined;
+      const readAfter: string[][] = [];
       for (const [at, id] of ["pick-folder", "pick-file"].entries()) {
         looks.push(
           await page.evaluate(async (id) => {
@@ -1690,7 +1668,7 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
             return (globalThis as unknown as { pod: Pod }).pod.look(files);
           }, id),
         );
-        if (at === 0) workersAfterLook = workers;
+        if (at === 0) readAfterLook = [...modulesRead];
         imports.push(
           await page.evaluate(
             async ({ questions, source, claimingSource }) => {
@@ -1720,21 +1698,8 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
             },
           ),
         );
-        loadedAfter.push(
-          new Set(
-            (
-              await page.evaluate(
-                () =>
-                  (globalThis as unknown as { bridgeLoads: string[] })
-                    .bridgeLoads,
-              )
-            ).filter((iri) => adapters.includes(iri)),
-          ),
-        );
+        readAfter.push([...modulesRead].sort());
       }
-      const loads = await page.evaluate(
-        () => (globalThis as unknown as { bridgeLoads: string[] }).bridgeLoads,
-      );
 
       await t.test(
         "returns from `pod.look()` what Node returns for the same path",
@@ -1745,8 +1710,8 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
           );
         },
       );
-      await t.test("starts no worker for a look", async () => {
-        assert.equal(workersAfterLook, 0, "a look started a worker");
+      await t.test("reads no adapter's module for a look", async () => {
+        assert.deepEqual(readAfterLook, []);
       });
       await t.test(
         "answers the same questions after `pod.import()` with the rows Node's import gives",
@@ -1757,30 +1722,17 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
           );
         },
       );
+      const [first, both] = readAfter;
       await t.test(
-        "starts the Bridge's worker on the first import",
+        "reads the module of each adapter the app follows for the first import",
         async () => {
-          assert.ok(workers > 0, "no import started a worker");
-        },
-      );
-      const [first, both] = loadedAfter;
-      await t.test("loads one adapter for the first import", async () => {
-        assert.equal(
-          first?.size,
-          1,
-          `the first import loaded ${[...(first ?? [])]}`,
-        );
-      });
-      await t.test(
-        "loads each adapter the app follows once both kinds are imported",
-        async () => {
-          assert.deepEqual(both, new Set(adapters));
+          assert.deepEqual(first, adapters);
         },
       );
       await t.test(
-        "loads only adapters and a vocabulary the package carries",
+        "reads no adapter's module again for a second import",
         async () => {
-          for (const iri of loads) assert.ok(carried.includes(iri), iri);
+          assert.deepEqual(both, adapters);
         },
       );
     } finally {
