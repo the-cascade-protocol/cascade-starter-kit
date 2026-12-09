@@ -76,7 +76,8 @@ export interface PodApi extends WritesApi, HospitalsApi {
     | CompactAnswer
   >;
   setWorldDate(input: { date: string }): Promise<{ asOf?: string }>;
-  counts(input: { pod: string }): Promise<{ kinds: KindCount[] }>;
+  /** The store's calls (#1124), read as `KindCount`, `EntryListed` and `EntryShown` say. */
+  counts(input: { pod: string }): Promise<unknown>;
   entries(input: {
     pod: string;
     kind?: string;
@@ -86,8 +87,8 @@ export interface PodApi extends WritesApi, HospitalsApi {
     order?: "asc" | "desc";
     limit?: number;
     cursor?: string;
-  }): Promise<{ entries: EntryListed[]; next?: string }>;
-  entry(input: { pod: string; entry: string }): Promise<EntryShown>;
+  }): Promise<unknown>;
+  entry(input: { pod: string; entry: string }): Promise<unknown>;
 }
 
 /** How much a pod holds of one kind, as the store counts it (#1124). */

@@ -19,12 +19,12 @@ type KindsAsked =
   | { readonly pod: string; readonly entry: EntryShown };
 
 export const kindsLoader = (api: PodApi) =>
-  screen(async ({ params, request }: LoaderFunctionArgs) => {
+  screen<KindsAsked>(async ({ params, request }: LoaderFunctionArgs) => {
     const pod = params.pod ?? "";
     const asked = new URL(request.url).searchParams;
     const entry = asked.get("entry");
     if (entry !== null) {
-      const shown = await api.entry({ pod, entry });
+      const shown = (await api.entry({ pod, entry })) as EntryShown;
       return {
         value: { pod, entry: shown } satisfies KindsAsked,
         title: shown.name ?? "An entry",
@@ -33,11 +33,11 @@ export const kindsLoader = (api: PodApi) =>
     const kind = asked.get("kind");
     if (kind !== null) {
       const cursor = asked.get("cursor");
-      const page = await api.entries({
+      const page = (await api.entries({
         pod,
         kind,
         ...(cursor !== null && { cursor }),
-      });
+      })) as { entries: EntryListed[]; next?: string };
       return {
         value: {
           pod,
@@ -48,7 +48,9 @@ export const kindsLoader = (api: PodApi) =>
         title: kind,
       };
     }
-    const { kinds } = await api.counts({ pod });
+    const { kinds } = (await api.counts({ pod })) as {
+      kinds: KindCount[];
+    };
     return {
       value: { pod, kinds } satisfies KindsAsked,
       title: "Entries by kind",
