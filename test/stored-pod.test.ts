@@ -45,6 +45,28 @@ const stored = {
       changed: 0,
     },
   ],
+  changes: [
+    {
+      key: "stop:1:2",
+      kind: "after stop",
+      medication: { name: "metformin 500 MG Oral Tablet", date: "2024-04-15" },
+      test: { code: "http://loinc.org/rdf/4548-4", name: "Hemoglobin A1c" },
+      unit: "%",
+      direction: "up",
+      before: { count: 3, mean: 6.6 },
+      after: { count: 2, mean: 7.8 },
+    },
+  ],
+  agreement: [
+    {
+      report: "urn:cascade:entry:r1",
+      row: "https://identifiers.org/clinvar:1",
+      origin: "urn:x:version",
+      verdict: "differs",
+    },
+  ],
+  said: [{ code: "https://identifiers.org/clinvar:1", name: "NM_1(G):c.1A>T" }],
+  failed: [],
 };
 
 describe("A pod's page from its store · StoredPod", () => {
@@ -67,6 +89,42 @@ describe("A pod's page from its store · StoredPod", () => {
     assert.match(text, /urn:cascade:finding:1/);
     assert.match(text, /Imports/);
     assert.match(text, /FHIR R4/);
+  });
+
+  it("lists each lab change: its test, medication, when, direction and means", () => {
+    const text = textOf(markup);
+    for (const said of [
+      "Lab changes",
+      "Hemoglobin A1c",
+      "metformin 500 MG Oral Tablet",
+      "after stop 2024-04-15",
+      "up",
+      "6.6",
+      "7.8",
+    ])
+      assert.ok(text.includes(said), `${said} is not in ${text}`);
+  });
+
+  it("lists each report against ClinVar: the row by the name the tables give it, the verdict, a link to the report", () => {
+    const text = textOf(markup);
+    for (const said of ["Reports against ClinVar", "NM_1(G):c.1A>T", "differs"])
+      assert.ok(text.includes(said), `${said} is not in ${text}`);
+    assert.ok(
+      linksOf(markup).some(({ href }) =>
+        href?.includes(encodeURIComponent("urn:cascade:entry:r1")),
+      ),
+    );
+  });
+
+  it("says what it could not read", () => {
+    const text = textOf(
+      drawn.storedPod({
+        pod: "alex-rivera",
+        stored: { ...stored, failed: ["lab changes: no store"] },
+      }),
+    );
+    assert.match(text, /Not read/);
+    assert.match(text, /lab changes: no store/);
   });
 
   it("lists no review and no imports when the store has none", () => {

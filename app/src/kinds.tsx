@@ -268,6 +268,8 @@ export interface Stored {
   readonly changes: readonly LabChangeListed[];
   readonly agreement: readonly AgreementRow[];
   readonly said: readonly CodeSaid[];
+  /** What could not be read, with why: a page draws the rest. */
+  readonly failed: readonly string[];
 }
 
 /** The most imports a pod's page lists. */
@@ -284,18 +286,27 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
   ]);
   const holds = (kind: string): boolean =>
     counts.kinds.some((each) => each.kind === kind && each.entries > 0);
+  const failed: string[] = [];
+  const noted =
+    (what: string) =>
+    (error: unknown): [] => {
+      failed.push(
+        `${what}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
+    };
   const [changes, agreement] = await Promise.all([
     holds("medication") && holds("lab-result")
       ? api
           .tool({ pod, tool: "find_changes" })
           .then(({ value }) => value as LabChangeListed[])
-          .catch((): LabChangeListed[] => [])
+          .catch(noted("lab changes"))
       : [],
-    holds("variant-interpretation")
+    holds("variant") || holds("variant-interpretation")
       ? api
           .agreement({ pod })
           .then(({ rows }) => rows as unknown as AgreementRow[])
-          .catch((): AgreementRow[] => [])
+          .catch(noted("reports against ClinVar"))
       : [],
   ]);
   return {
@@ -311,6 +322,7 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
       pod,
       agreement.map(({ row }) => row),
     ),
+    failed,
   };
 }
 
@@ -343,6 +355,16 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {stored.failed.length > 0 && (
+        <div className={card}>
+          <h2>Not read</h2>
+          <ul className="failed">
+            {stored.failed.map((each) => (
+              <li key={each}>{each}</li>
+            ))}
+          </ul>
         </div>
       )}
       {stored.changes.length > 0 && (

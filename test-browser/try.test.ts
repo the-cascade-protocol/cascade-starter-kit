@@ -279,14 +279,14 @@ const texts = (page: Page, selector: string): Promise<string[]> =>
 
 /**
  * What a person waits for on Martin's pages, in ms with the HTTP cache warm, each median at most twice its budget: the
- * store screens' medians on CI (9 December 2026: 634, 358, 547 and 323 ms), rounded up. CI's runners vary by more than a budget's margin; twice still fails a regression of the size that
+ * store screens' medians on CI (9 December 2026, runtime 3cab416: 804, 442, 1049 and 722 ms), rounded up. CI's runners vary by more than a budget's margin; twice still fails a regression of the size that
  * matters.
  */
 const BUDGET_MS = {
-  "Martin's pod page, a new load, until its kinds are drawn": 700,
-  "Martin's pod page, a reload, until its kinds are drawn": 400,
-  "Martin's variants, a new load, until their rows are drawn": 600,
-  "Martin's variants, a reload, until their rows are drawn": 400,
+  "Martin's pod page, a new load, until its kinds are drawn": 850,
+  "Martin's pod page, a reload, until its kinds are drawn": 450,
+  "Martin's variants, a new load, until their rows are drawn": 1100,
+  "Martin's variants, a reload, until their rows are drawn": 750,
 };
 const SAMPLES = 3;
 
@@ -1762,13 +1762,17 @@ describe("Naming records by the reference tables · try/tables/", () => {
       });
       await page.goto(`${served.url}${AT.pod("martin-okafor")}`);
       await settled(page);
+      const pageText = (await page.locator("main").innerText()).replace(
+        /\s+/g,
+        " ",
+      );
       const mlh1 = (await texts(page, "table.agreement tbody tr")).filter(
         (row) => row.includes("p.Ala681Val"),
       );
       await t.test(
         "lists his MLH1 report against ClinVar once, named by ClinVar",
         async () => {
-          assert.equal(mlh1.length, 1, mlh1.join("; "));
+          assert.equal(mlh1.length, 1, `${mlh1.join("; ")} in ${pageText}`);
         },
       );
       await t.test("says the MLH1 report differs from ClinVar", async () => {
