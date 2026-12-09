@@ -702,6 +702,7 @@ function ReviewNames({
   names: readonly string[];
   opens: readonly string[];
 }) {
+  const address = useAddress();
   const records = names.filter((name) => opens.includes(name));
   const others = names.length - records.length;
   if (names.length === 0) return <>—</>;
