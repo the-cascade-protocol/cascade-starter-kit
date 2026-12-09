@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.3",
-    "cascade-runtime": "https://github.com/the-cascade-protocol/cascade-runtime-js/releases/download/build-bf5721ec0796896a38a038476a8d6b9e608c2260/cascade-runtime-0.0.0-commit-bf5721ec0796896a38a038476a8d6b9e608c2260.tgz",
+    "cascade-runtime": "https://github.com/the-cascade-protocol/cascade-runtime-js/releases/download/build-15cea39bb4bb8bfc66212adf2a0c888da504a3ea/cascade-runtime-0.0.0-commit-15cea39bb4bb8bfc66212adf2a0c888da504a3ea.tgz",
     "hono": "4.13.13",
     "react": "19.3.0",
     "react-dom": "19.3.0",
