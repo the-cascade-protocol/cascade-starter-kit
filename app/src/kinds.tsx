@@ -737,32 +737,36 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
               </tr>
             </thead>
             <tbody>
-              {stored.changes.map((change) => (
-                <tr key={change.key}>
-                  <td>
-                    <a
-                      href={address.trend(pod, {
-                        test:
-                          change.test.notation ??
-                          notationOf(change.test.code) ??
-                          change.test.code,
-                        medication:
-                          change.medication.notation ?? change.medication.name,
-                      })}
-                    >
-                      {change.test.name ?? change.test.code}
-                    </a>
-                  </td>
-                  <td>{change.medication.name}</td>
-                  <td>
-                    {change.kind} {change.medication.date}
-                  </td>
-                  <td>{change.direction}</td>
-                  <td>{round(change.before.mean)}</td>
-                  <td>{round(change.after.mean)}</td>
-                  <td>{change.unit}</td>
-                </tr>
-              ))}
+              {stored.changes.map((change) => {
+                const test =
+                  change.test.notation ??
+                  notationOf(change.test.code) ??
+                  change.test.code;
+                return (
+                  <tr key={change.key}>
+                    <td>
+                      <a
+                        href={address.trend(pod, {
+                          test,
+                          medication:
+                            change.medication.notation ??
+                            change.medication.name,
+                        })}
+                      >
+                        {change.test.name ?? test}
+                      </a>
+                    </td>
+                    <td>{change.medication.name}</td>
+                    <td>
+                      {change.kind} {change.medication.date}
+                    </td>
+                    <td>{change.direction}</td>
+                    <td>{round(change.before.mean)}</td>
+                    <td>{round(change.after.mean)}</td>
+                    <td>{change.unit}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

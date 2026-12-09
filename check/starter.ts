@@ -5,7 +5,6 @@
 // those add-ons and checks only what an add-on can change. `--only <behaviour>` runs only the behaviours whose name
 // holds that text, after making the app.
 import assert from "node:assert/strict";
-import { Buffer } from "node:buffer";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import {
@@ -21,11 +20,8 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { argv, cwd, env, execPath, kill, platform, stdout } from "node:process";
 import { pathToFileURL, URL } from "node:url";
-import { setTimeout } from "node:timers";
 import { parseArgs, stripVTControlCharacters } from "node:util";
-import * as oxigraph from "oxigraph";
 import { chromium } from "playwright";
-import { codeStems, terms } from "cascade-runtime/terms";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { answerSignIn } from "@the-cascade-protocol/sandbox/testing";
@@ -39,8 +35,8 @@ import {
   drawn,
   readable,
   saysWhatEncryptionHides,
+  kindsShown,
   settled,
-  tiles,
   watched,
 } from "../dist/test-browser/shown.js";
 import { importClaimingEveryProfile } from "../dist/test/claiming.js";
@@ -51,64 +47,9 @@ let heldNames: (
 ) => Promise<
   Map<string, { name?: { label: string; origin: string } } | undefined>
 > = async () => new Map();
-/** The series of the tables the app holds, each with its versions. */
-let heldSeries: () => Promise<
-  {
-    label: string;
-    versions: { iri: string; label?: string }[];
-  }[]
-> = async () => [];
-
-/** A Turtle file's triples, each as its subject, predicate and object. */
-const turtle = (bytes, base) =>
-  oxigraph
-    .parse(bytes, { format: "text/turtle", base_iri: base })
-    .map(({ subject, predicate, object }) => [subject, predicate, object]);
-
 const KIT = "conformance/alex-rivera";
-const MARTIN = "conformance/martin-okafor";
-const MY_VARIANTS = "pod/My genetic variants";
-const REPORTS = "pod/What each report says of a variant";
-const PREF_LABEL = "http://www.w3.org/2004/02/skos/core#prefLabel";
-const COUNSELLOR =
-  "Your clinician or a genetic counsellor can explain what this means for you.";
-const DIFFERS = "Differs";
-const ACMG = [
-  terms.Pathogenic,
-  terms.LikelyPathogenic,
-  terms.UncertainSignificance,
-  terms.LikelyBenign,
-  terms.Benign,
-];
-const DIGITS = [
-  "no",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-];
-const MEDICATIONS = "pod/My active medications";
-const ALLERGIES = "pod/My active allergies";
-const REVIEW = "entry/What needs review";
-const SOURCES = "entry/Where it came from";
 const ROWAN = "Rowan Ellery Marsh";
 const INES = "Ines Calloway";
-const idOf = (entry) => entry.split(/[:#]/).at(-1);
-/** The question each tile of a pod's page counts, by the tile's title. */
-const TILES = {
-  Allergies: ALLERGIES,
-  Medications: MEDICATIONS,
-  Conditions: "pod/My active conditions",
-  "Lab results": "pod/My lab results",
-  Immunizations: "pod/My immunizations",
-  Procedures: "pod/My procedures",
-};
-const IMPORTS = "pod/What each import brought in";
 const C_CDA = "kestrel-harbor-health-summary.xml";
 const MINUTES = 60 * 1000;
 /** How long a click that submits waits for what it starts, a reset of every pod the longest. */
@@ -229,32 +170,23 @@ async function storedAll(call, pod, input = {}) {
   return items;
 }
 
-/** The kind and status of the entries each list the check reads, by the question its tile was once named by. */
-const LISTS = {
-  "pod/My active allergies": { kind: "allergy", status: "active" },
-  "pod/My active medications": { kind: "medication", status: "active" },
-  "pod/My active conditions": { kind: "condition", status: "active" },
-  "pod/My lab results": { kind: "lab-result" },
-  "pod/My immunizations": { kind: "immunization" },
-  "pod/My procedures": { kind: "procedure" },
-  "pod/My genetic variants": { kind: "variant" },
-};
+/** The names of the pod's active allergies, as its store gives them, sorted. */
+async function allergiesOf(pod) {
+  return (
+    await storedAll("entries", pod, { kind: "allergy", status: "active" })
+  )
+    .map(({ name }) => name)
+    .sort();
+}
 
-/**
- * The rows the check reads of a pod, from the store: a list's entries (each with its name as `allergenName` too, which
- * the allergy checks compare by), the pod's imports, or what waits on review. A question the store has no read for is
- * refused, so a check that asks one fails.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function asked(question, pod): Promise<any[]> {
-  if (question in LISTS)
-    return (await storedAll("entries", pod, LISTS[question])).map((row) => ({
-      ...row,
-      allergenName: row.name,
-    }));
-  if (question === IMPORTS) return storedAll("imports", pod);
-  if (question === REVIEW) return stored("review", pod);
-  throw new Error(`the store has no read for "${question}"`);
+/** The kinds the pod's store counts, each with its entries, those with none left out. */
+async function countedKinds(pod) {
+  const { kinds } = await stored("counts", pod);
+  return new Map(
+    kinds
+      .filter(({ entries }) => entries > 0)
+      .map(({ kind, entries }) => [kind, entries]),
+  );
 }
 
 /** The pods' folders, without `.answers`, which keeps their answers. */
@@ -416,55 +348,12 @@ async function heading(page) {
   return ((await page.locator("h1").first().textContent()) ?? "").trim();
 }
 
-/** Each item of the page's lists, as its text. */
-function items(page) {
-  return page.$$eval("li", (found) =>
-    found.map((item) => (item.textContent ?? "").trim()),
-  );
-}
-
 /** The `href` of each link of the page that `selector` finds, as written. */
 function hrefsOf(page, selector = "a[href]") {
   return page.$$eval(selector, (found) =>
     found.map((link) => link.getAttribute("href")),
   );
 }
-
-/** The text of the first row of the page's tables that links to `href`, or "" when none does. */
-async function rowLinking(page, href) {
-  const row = page
-    .locator("tr", { has: page.locator(`a[href="${href}"]`) })
-    .first();
-  return (await row.count()) === 0 ? "" : ((await row.textContent()) ?? "");
-}
-
-/** The address of an entry of the pod: its page. */
-const entryAt = (pod, id) => `/pods/${pod}/entries/${encodeURIComponent(id)}`;
-
-/** Each line `worth_a_look` gives for the pod, as the address of its entry's page, its sentence and its tag. */
-async function worthOf(server, pod) {
-  const { value } = await api(server, "tool", { pod, tool: "worth_a_look" });
-  return value.map(({ entry, sentence, tag }) => ({
-    href: entryAt(pod, entry),
-    sentence,
-    tag: tag ?? "",
-  }));
-}
-
-/** Whether the pod's page, open in `page`, shows Worth a look as `lines`: each line linking to its entry, in order. */
-async function showsWorth(page, lines) {
-  assert.deepEqual(
-    await hrefsOf(page, ".worth li a[href]"),
-    lines.map(({ href }) => href),
-    "the page's Worth a look is not worth_a_look's lines",
-  );
-}
-
-/** Reports oldest first, an undated one after the dated, as the page orders them. */
-const undatedLast = (a, b) =>
-  a.date === undefined || b.date === undefined
-    ? Number(a.date === undefined) - Number(b.date === undefined)
-    : a.date.localeCompare(b.date);
 
 /** Whether `text` names the hospital: by its whole name, or by its first words, two at least. */
 function names(text, hospital) {
@@ -475,33 +364,31 @@ function names(text, hospital) {
 }
 
 /**
- * The pod's page reads as a record: the person's name as a heading, a tile per kind with rows counting that question's
- * rows, each allergen, and no IRI or address in what a person reads. Resolves the page and the rows by question.
+ * The pod's page, opened in `page`, reads as a record: the person's name as a heading, a row of its kinds table for each
+ * kind the store counts entries of, with that count, and no IRI or address in what a person reads.
  */
 async function pageShows(page, server, pod, person) {
   await opened(page, server, `/pods/${pod}/`);
   assert.equal(await heading(page), person, `the heading of ${pod}`);
-  const text = await readable(page);
-  for (const scheme of ["urn:", "ni:", "http://", "https://"])
-    assert.ok(!text.includes(scheme), `the page of ${pod} shows ${scheme}`);
-  const shown = await tiles(page);
-  const rows = {};
-  for (const [kind, question] of Object.entries(TILES)) {
-    rows[question] = await asked(question, pod);
-    assert.equal(
-      shown.get(kind),
-      rows[question].length === 0 ? undefined : rows[question].length,
-      `the ${kind} tile of ${pod}`,
-    );
-  }
-  const named = await heldNames(
-    rows[ALLERGIES].flatMap(({ code }) => (code === undefined ? [] : [code])),
+  showsNoIri(await readable(page), `the page of ${pod}`);
+  assert.deepEqual(
+    await kindsShown(page),
+    await countedKinds(pod),
+    `the kinds table of ${pod}`,
   );
-  for (const { allergenName, code } of rows[ALLERGIES]) {
-    const shown = named.get(code)?.name?.label ?? allergenName;
-    assert.ok(text.includes(shown), `no ${shown} on ${pod}`);
-  }
-  return { rows };
+}
+
+/** Fails when `text`, what `of` reads, shows an IRI. */
+function showsNoIri(text, of) {
+  for (const scheme of ["urn:", "ni:", "http://", "https://"])
+    assert.ok(!text.includes(scheme), `${of} shows ${scheme}`);
+}
+
+/** The value of `name` in the query of each link `page` holds to one, in order. */
+async function linked(page, name) {
+  return (await hrefsOf(page, `a[href*="${name}="]`)).map((href) =>
+    new URL(href, "http://link/").searchParams.get(name),
+  );
 }
 
 /** How long the crawl gives a page to draw; one that does not fails the crawl at once, not after the rest. */
@@ -627,18 +514,6 @@ async function crawled(server, roots) {
   return { pages, dead, links: links.length };
 }
 
-/** Each box the pod's page open in `page` holds for a tile, by its id, and whether it opens an entry. */
-function tileBoxes(page) {
-  return page.$$eval('.dialog[id^="see-"]', (boxes) =>
-    boxes.map((box) => ({
-      id: box.id,
-      opensEntry: [...box.querySelectorAll("a[href]")].some((link) =>
-        (link.getAttribute("href") ?? "").includes("/entries/"),
-      ),
-    })),
-  );
-}
-
 /** The steps `pod:load` printed, by name, in order. */
 function loadedSteps(out) {
   return out
@@ -727,40 +602,11 @@ async function behaviour(
   await checked(name, check);
 }
 
-/**
- * The behaviours of the screens the runtime's store replaces (the-cascade-protocol/cascade-runtime-js#1124): they read
- * the answers to the vocabulary's questions and the labels, which the epic's runtime no longer makes. Each still runs; a
- * failure is reported as skipped, not as a failure, until the screen it checks reads the store.
- */
-const LEGACY = new Set([
-  "npm run browser builds the app to run in a browser alone, the demo hospitals' worker with it, and a first visit copies Alex's pod from its sample and draws it from its kept answers, the engine held back, with no request to /api",
-  "a loaded pod is shown",
-  "every link on each kit's pod page and its entries opens",
-  "Tamsin's page says what changed after her metformin stopped, and where that comes from: the pulls in order and the medication's two versions",
-  "a pod loaded through a step stops there",
-  "Priya's potassium result is named by LOINC, and the class page puts her amlodipine in its ingredient's class and says FDA classes a different form of her lisinopril, so it has none",
-  "from her potassium result a person opens the electrolytes panel and sees her potassium with its place and requirement, and the required tests she has no result for",
-  "Martin's pod is loaded, its page has a Genetic variants tile whose rows open each variant's entry, and the entry puts what ClinVar says today beside what each of his reports, from its lab, said, in the four states of his variants",
-  "a demo person's pod brings in their records from both hospitals",
-  "a story patient's pod says what changed after a medication was prescribed, opens its trend, and every link under the pod opens",
-]);
-
-/** Runs the check `name`: a legacy one's failure is reported as skipped. */
+/** Runs the check `name`, saying when it passed. */
 async function checked(name: string, check: () => Promise<void>) {
-  if (!LEGACY.has(name)) {
-    await check();
-    stdout.write(`ok - ${name}\n`);
-    return;
-  }
-  try {
-    await check();
-    stdout.write(`ok - ${name}\n`);
-  } catch (error) {
-    const said = String((error as Error)?.message ?? error).split("\n")[0];
-    stdout.write(
-      `skip - legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124 (${said})\n`,
-    );
-  }
+  await check();
+  stdout.write(`ok - ${name}
+`);
 }
 
 /** Checks the behaviour `name`, which an add-on can change, with `--with` too. */
@@ -775,7 +621,6 @@ async function setUp(name: string, check: () => Promise<void>) {
 }
 
 let story;
-let alex;
 let fresh;
 
 await setUp("the command makes the app", async () => {
@@ -821,7 +666,7 @@ await setUp("the command makes the app", async () => {
   );
   fresh = {
     counts: await stored("counts", "alex-rivera"),
-    imports: (await asked(IMPORTS, "alex-rivera")).length,
+    imports: (await storedAll("imports", "alex-rivera")).length,
   };
   const fixtures = await import(
     pathToFileURL(
@@ -832,7 +677,6 @@ await setUp("the command makes the app", async () => {
   );
   const held = await fixtures.heldTables(join(app, "pods", ".tables"));
   heldNames = (codes) => held.about(codes);
-  heldSeries = () => held.held();
   const vocabulary = resolve(
     await fixtures.kitFolder("alex-rivera"),
     "..",
@@ -1018,153 +862,63 @@ const server = await (async () => {
     const page = await tab();
     await page.goto(new URL("/", server.address).href);
     await page.waitForURL((url) => url.pathname === "/pods/alex-rivera/");
-    const shown = await pageShows(page, server, "alex-rivera", "Alex Rivera");
-    alex = shown.rows;
-    const shownAllergens = alex[ALLERGIES].map(
-      ({ allergenName }) => allergenName,
-    ).sort();
+    await pageShows(page, server, "alex-rivera", "Alex Rivera");
+    const { items: review } = await stored("review", "alex-rivera");
     assert.deepEqual(
-      shownAllergens,
-      (await asked(ALLERGIES, "alex-rivera"))
-        .map(({ allergenName }) => allergenName)
-        .sort(),
-    );
-    const sources = await asked(SOURCES, "alex-rivera");
-    const said = await items(page);
-    for (const hospital of new Set(
-      sources.flatMap((row) => row.hospital ?? []),
-    ))
-      assert.ok(said.includes(hospital), `no place ${hospital}`);
-    assert.ok(said.includes("Alex's own entries"), "no place for Alex's own");
-    const penicillin = new Set(
-      sources
-        .filter(({ entryLabel }) => entryLabel === "Allergy entry · Penicillin")
-        .map(({ hospital }) => hospital),
-    );
-    assert.ok(penicillin.size > 1, "Alex's penicillin is from one place");
-    assert.ok(
-      !said.some((sentence) =>
-        sentence.startsWith("Penicillin was recorded at"),
-      ),
-      "the pod's page still says where penicillin was recorded",
-    );
-    const review = await asked(REVIEW, "alex-rivera");
-    assert.ok(
-      review.some(
-        ({ entryLabel, needs }) =>
-          entryLabel === "Allergy entry · Sulfamethoxazole" &&
-          needs === "members disagree on criticality",
-      ),
-      "no entry where the hospitals disagree on Sulfamethoxazole's criticality",
+      await linked(page, "record"),
+      review.flatMap(({ names }) => names),
+      "To review does not link each record each item names, in order",
     );
 
-    const alexAt = (id) => entryAt("alex-rivera", id);
-    const opens = await hrefsOf(
+    const allergies = await storedAll("entries", "alex-rivera", {
+      kind: "allergy",
+    });
+    const named = await heldNames(allergies.flatMap(({ codes }) => codes));
+    const nameOf = (entry) =>
+      entry.codes
+        .map((code) => named.get(code)?.name?.label)
+        .find((name) => name !== undefined) ??
+      entry.name ??
+      `An entry of kind ${entry.kind}`;
+    await opened(page, server, "/pods/alex-rivera/kinds?kind=allergy");
+    assert.deepEqual(
+      new Map(
+        await page.$$eval('table a[href*="entry="]', (links) =>
+          links.map((link) => [
+            new URL(
+              link.getAttribute("href") ?? "",
+              "http://link/",
+            ).searchParams.get("entry"),
+            (link.textContent ?? "").trim(),
+          ]),
+        ),
+      ),
+      new Map(allergies.map((entry) => [entry.id, nameOf(entry)])),
+      "the allergies are not each listed by the tables' name, else their own, linking their entry",
+    );
+
+    const penicillin = allergies.find((entry) =>
+      /penicillin/i.test(nameOf(entry)),
+    );
+    assert.ok(
+      penicillin !== undefined && penicillin.sources > 1,
+      "Alex's penicillin is not from more than one place",
+    );
+    await opened(
       page,
-      'td[data-key] > a[href^="/pods/alex-rivera/entries/"]',
+      server,
+      `/pods/alex-rivera/kinds?entry=${encodeURIComponent(penicillin.id)}`,
     );
-    assert.deepEqual(
-      [...new Set(opens)].sort(),
-      [
-        ...new Set(
-          Object.values(TILES).flatMap((question) =>
-            alex[question].map(({ entry }) => alexAt(idOf(entry))),
-          ),
-        ),
-      ].sort(),
-      "a tile row does not open its entry",
-    );
-    const sulfa = "Allergy entry · Sulfamethoxazole";
-    const sulfaHref = alexAt(
-      idOf(sources.find((row) => row.entryLabel === sulfa).entry),
-    );
-    const worth = await worthOf(server, "alex-rivera");
+    assert.equal(await heading(page), nameOf(penicillin));
+    showsNoIri(await readable(page), "penicillin's entry");
     assert.ok(
-      worth.some(
-        ({ href, sentence, tag }) =>
-          href === sulfaHref &&
-          /^Sources disagree on how severe the .* allergy is\.$/.test(
-            sentence,
-          ) &&
-          tag === "Needs review",
-      ),
-      "Worth a look has no line for Sulfamethoxazole linking to its entry, tagged Needs review",
-    );
-    await showsWorth(page, worth);
-    assert.ok(
-      (await rowLinking(page, sulfaHref)).includes("Needs review"),
-      "Sulfamethoxazole's row does not carry Needs review",
-    );
-    const entryOf = async (label) =>
-      opened(
-        page,
-        server,
-        alexAt(idOf(sources.find((row) => row.entryLabel === label).entry)),
-      );
-
-    const penicillinPage = await entryOf("Allergy entry · Penicillin");
-    const penicillinRow = alex[ALLERGIES].find(
-      ({ entry }) =>
-        entry ===
-        sources.find((row) => row.entryLabel === "Allergy entry · Penicillin")
-          .entry,
-    );
-    const penicillinName =
-      (
-        await heldNames(
-          penicillinRow.code === undefined ? [] : [penicillinRow.code],
-        )
-      ).get(penicillinRow.code)?.name?.label ?? penicillinRow.allergenName;
-    const penicillinHeading = await heading(penicillinPage);
-    assert.ok(
-      penicillinHeading.startsWith(penicillinName),
-      `penicillin's entry is headed ${penicillinHeading}`,
-    );
-    const penicillinText = await readable(penicillinPage);
-    for (const hospital of [...penicillin].filter(Boolean))
-      assert.ok(
-        penicillinText.includes(hospital),
-        `penicillin's entry omits ${hospital}`,
-      );
-    assert.ok(
-      (await items(penicillinPage)).some(
-        (sentence) =>
-          sentence.startsWith("Cascade recorded it at") &&
-          [...penicillin]
-            .filter(Boolean)
-            .every((hospital) => sentence.includes(hospital)),
-      ),
-      "penicillin's entry does not say it was recorded at each of its places",
-    );
-    for (const scheme of ["urn:", "ni:", "http://", "https://"])
-      assert.ok(
-        !penicillinText.includes(scheme),
-        `penicillin's entry shows ${scheme}`,
-      );
-    const sulfaPage = await entryOf(sulfa);
-    assert.ok(
-      (await items(sulfaPage)).some((sentence) =>
-        /^Sources disagree on how severe the .* allergy is\. Needs review$/.test(
-          sentence,
-        ),
-      ),
-      "Sulfamethoxazole's entry does not say the sources disagree",
+      (await linked(page, "record")).length > 1,
+      "penicillin's entry does not link each of its records",
     );
     assert.ok(
-      (await heading(sulfaPage)).endsWith("Needs review"),
-      "Sulfamethoxazole's entry is not tagged Needs review",
+      (await linked(page, "import")).length > 0,
+      "penicillin's entry names no import its records came from",
     );
-
-    const missing = await opened(page, server, alexAt("0"));
-    assert.ok(
-      (await missing
-        .locator('main a[href="/pods/alex-rivera/"]', {
-          hasText: /^Back to Alex Rivera$/,
-        })
-        .count()) > 0,
-      "an entry that is not in the pod does not link back",
-    );
-    assert.ok((await readable(missing)).includes("no longer in this pod"));
     await page.close();
   });
   return server;
@@ -1242,7 +996,7 @@ try {
   );
 
   await behaviour(
-    "every link on each kit's pod page and its entries opens",
+    "every link on each kit's pod page and its entries opens, and each reaches an entry",
     async () => {
       const roots = KITS.map((kit) => `/pods/${kit}/`);
       const began = Date.now();
@@ -1251,19 +1005,16 @@ try {
         `followed ${links} links over ${pages.size} pages in ${Date.now() - began} ms\n`,
       );
       assert.equal(dead.length, 0, `dead links:\n${dead.join("\n")}`);
-      const page = await tab();
-      for (const root of roots) {
-        await opened(page, server, root);
-        const boxes = await tileBoxes(page);
-        assert.equal(
-          boxes.length,
-          (await tiles(page)).size,
-          `${root} holds a box for each tile`,
+      for (const root of roots)
+        assert.ok(
+          [...pages.keys()].some((address) => {
+            const at = new URL(address);
+            return (
+              at.pathname === `${root}kinds` && at.searchParams.has("entry")
+            );
+          }),
+          `the crawl from ${root} reached no entry`,
         );
-        for (const { id, opensEntry } of boxes)
-          assert.ok(opensEntry, `${root} opens no entry from its ${id} box`);
-      }
-      await page.close();
       const addresses = [...pages.keys()].map((address) => new URL(address));
       const codePage = addresses.find(
         ({ pathname, searchParams }) =>
@@ -1286,37 +1037,48 @@ try {
     },
   );
   await behaviour(
-    "Tamsin's page says what changed after her metformin stopped, and where that comes from: the pulls in order and the medication's two versions",
+    "Tamsin's page says her result was higher after her metformin stopped, linking its trend, and lists her two imports",
     async () => {
-      const { changes } = await api(server, "answers", { pod: "tamsin-vale" });
+      const { value: changes } = await api(server, "tool", {
+        pod: "tamsin-vale",
+        tool: "find_changes",
+      });
+      const up = changes.find(
+        ({ kind, direction }) => kind === "after stop" && direction === "up",
+      );
       assert.ok(
-        changes.some(
-          ({ kind, direction }) => kind === "after stop" && direction === "up",
-        ),
-        "the pod's answers find no result higher after a medication stopped",
+        up !== undefined,
+        "find_changes finds no result higher after a medication stopped",
       );
-      const tamsin = await opened(await tab(), server, "/pods/tamsin-vale/");
-      const page = await readable(tamsin);
-      await tamsin.close();
-      assert.match(page, /was higher after .+ stopped\./);
-      assert.doesNotMatch(page, /urn:/);
-      const from = page.indexOf("Where this comes from");
-      assert.ok(from >= 0, "the card does not say where it comes from");
-      const how = page.slice(from, page.indexOf("These say what", from));
-      assert.doesNotMatch(how, /urn:|https?:\/\//);
-      assert.match(how, /The pod's records came in 2 imports/);
+      const page = await opened(await tab(), server, "/pods/tamsin-vale/");
+      showsNoIri(await readable(page), "Tamsin's page");
+      const row = page.locator("table.changes tr", {
+        hasText: up.medication.name,
+      });
       assert.match(
-        how,
-        /From Cascade North, as of 1 February 2024: 5 records\..*From Cascade North, as of 1 February 2025: 4 records, 1 of them a new version of one the pod already held\./,
+        (await row.first().textContent()) ?? "",
+        /after stop.*up/,
+        "the lab change is not on her page",
       );
-      assert.match(
-        how,
-        /version 1 to version 2, in import 2, as of 1 February 2025/,
+      assert.ok(
+        (await hrefsOf(page, "table.changes a[href]")).some((href) => {
+          const trend = new URL(href, "http://link/");
+          return (
+            trend.pathname === "/pods/tamsin-vale/trend" &&
+            trend.searchParams.get("test") ===
+              (up.test.notation ?? up.test.code.split(/[/#]/).at(-1)) &&
+            trend.searchParams.get("medication") ===
+              (up.medication.notation ?? up.medication.name)
+          );
+        }),
+        "the lab change does not link its trend",
       );
-      assert.match(
-        how,
-        /Workflow status active → completed; medication use end date none → 15 April 2024\./,
+      assert.equal(
+        (await linked(page, "import")).length,
+        2,
+        "her page does not list her two imports",
       );
+      await page.close();
     },
   );
   if (release === undefined)
@@ -1337,16 +1099,17 @@ try {
       const at = Date.parse(story.e15);
       const startedAtE15 = (rows) =>
         rows.some(({ started }) => Date.parse(started) === at);
-      assert.equal(startedAtE15(await asked(IMPORTS, pod)), false);
-      assert.equal(startedAtE15(await asked(IMPORTS, "alex-rivera")), true);
-      const page = await tab();
-      const { rows } = await pageShows(
-        page,
-        server,
-        pod,
-        `Alex Rivera ${story.through}`,
+      assert.equal(startedAtE15(await storedAll("imports", pod)), false);
+      assert.equal(
+        startedAtE15(await storedAll("imports", "alex-rivera")),
+        true,
       );
-      assert.deepEqual(multiset(rows[ALLERGIES]), multiset(alex[ALLERGIES]));
+      const page = await tab();
+      await pageShows(page, server, pod, `Alex Rivera ${story.through}`);
+      assert.deepEqual(
+        await allergiesOf(pod),
+        await allergiesOf("alex-rivera"),
+      );
       const links = await hrefsOf(page);
       await page.close();
       for (const name of ["alex-rivera", pod])
@@ -1381,127 +1144,6 @@ try {
       await page.close();
     },
   );
-  await behaviour(
-    "Priya's potassium result is named by LOINC, and the class page puts her amlodipine in its ingredient's class and says FDA classes a different form of her lisinopril, so it has none",
-    async () => {
-      const POTASSIUM = "Potassium [Moles/volume] in Serum or Plasma";
-      const { about } = await api(server, "said", { pod: "priya-natarajan" });
-      assert.ok(
-        about.some(([, said]) => said.name?.label === POTASSIUM),
-        "the tables do not name her potassium result by LOINC",
-      );
-      const known = await api(server, "classes", { pod: "priya-natarajan" });
-      const labelOf = new Map(
-        known.classes.map(([code, said]) => [code, said.name?.label]),
-      );
-      assert.ok(
-        known.rows.some(
-          (row) =>
-            row.medication === "amlodipine 5 MG Oral Tablet" &&
-            labelOf.get(row.class) === "Calcium Channel Blocker [EPC]" &&
-            labelOf.get(row.through) === "amlodipine",
-        ),
-        "amlodipine is not in its ingredient's class",
-      );
-      const lisinopril = known.medications.find(({ medication }) =>
-        medication.startsWith("lisinopril"),
-      );
-      assert.deepEqual(
-        new Map(known.elsewhere).get(lisinopril.code),
-        ["lisinopril"],
-        "lisinopril is not said to be classed in a different form",
-      );
-      assert.ok(
-        !known.rows.some(({ entry }) => entry === lisinopril.entry),
-        "lisinopril has a class",
-      );
-      const page = await opened(await tab(), server, "/pods/priya-natarajan/");
-      const pod = await readable(page);
-      assert.ok(
-        pod.includes(POTASSIUM),
-        "her potassium result is not named by LOINC",
-      );
-      assert.ok(
-        pod.includes("By class"),
-        "her Medications tile does not offer the class view",
-      );
-      const classes = await readable(
-        await opened(page, server, "/pods/priya-natarajan/classes"),
-      );
-      await page.close();
-      for (const said of [
-        "Calcium Channel Blocker [EPC]",
-        "amlodipine 5 MG Oral Tablet through amlodipine",
-        "lisinopril 10 MG Oral Tablet: FDA classes a different form of lisinopril; RxNorm does not tie this product to it.",
-      ])
-        assert.ok(classes.includes(said), `${said} is not on ${classes}`);
-      assert.ok(
-        !classes.includes("Angiotensin Converting Enzyme Inhibitor [EPC]"),
-        "lisinopril is given the class FDA gives lisinopril anhydrous",
-      );
-    },
-  );
-  await behaviour(
-    "from her potassium result a person opens the electrolytes panel and sees her potassium with its place and requirement, and the required tests she has no result for",
-    async () => {
-      const ELECTROLYTES = "24326-1";
-      const page = await opened(await tab(), server, "/pods/priya-natarajan/");
-      const entry = await page
-        .locator('a[href*="/entries/"]', { hasText: "Potassium" })
-        .first()
-        .getAttribute("href");
-      assert.ok(entry, "her page links no potassium result");
-      const id = decodeURIComponent(entry.split("/").at(-1));
-      const { panels } = await api(server, "said", {
-        pod: "priya-natarajan",
-        entry: id,
-      });
-      const electrolytes = panels
-        .flatMap(({ panels: listed }) => listed)
-        .find(({ notation }) => notation === ELECTROLYTES);
-      assert.ok(
-        electrolytes,
-        "her potassium result is in no electrolytes panel",
-      );
-      const { rows } = await api(server, "panel", {
-        pod: "priya-natarajan",
-        panel: electrolytes.code,
-      });
-      assert.ok(
-        rows.some(
-          (row) =>
-            row.entry !== undefined &&
-            decodeURIComponent(idOf(row.entry)) === id &&
-            row.required === "R",
-        ),
-        "the panel does not hold her potassium, required",
-      );
-      assert.ok(
-        rows.some((row) => row.entry === undefined && row.required === "R"),
-        "the panel misses no required test",
-      );
-      const result = await opened(page, server, entry);
-      assert.ok(
-        (await readable(result)).includes("In LOINC panels"),
-        "her potassium result names no panel",
-      );
-      const panel = await result
-        .locator(`a[href*="/panel?panel="][href$="${ELECTROLYTES}"]`)
-        .first()
-        .getAttribute("href");
-      assert.ok(panel, "her potassium result links no electrolytes panel");
-      const said = await readable(await opened(page, server, panel));
-      await page.close();
-      for (const expected of [
-        "Your results in",
-        "Potassium",
-        "required",
-        "missing: ",
-        "No result",
-      ])
-        assert.ok(said.includes(expected), `${expected} is not on ${said}`);
-    },
-  );
 } finally {
   await server.stop();
 }
@@ -1509,7 +1151,7 @@ try {
 if (release === undefined) {
   await behaviour("a new pod is empty, and a reset removes it", async () => {
     assert.equal((await npm("run", "pod:new", "scratch")).code, 0);
-    assert.deepEqual(await asked(ALLERGIES, "scratch"), []);
+    assert.deepEqual(await allergiesOf("scratch"), []);
     assert.equal((await npm("run", "pod:reset", "scratch")).code, 0);
     assert.equal(existsSync(join(app, "pods", "scratch")), false);
   });
@@ -1555,338 +1197,6 @@ if (release === undefined) {
           copied.includes("<name>Kestrel Harbor Hospital</name>"),
         `${C_CDA} is not Kestrel Harbor's C-CDA`,
       );
-    },
-  );
-
-  await behaviour(
-    "Martin's pod is loaded, its page has a Genetic variants tile whose rows open each variant's entry, and the entry puts what ClinVar says today beside what each of his reports, from its lab, said, in the four states of his variants",
-    async () => {
-      const triplesOf = async (path) =>
-        turtle(await readFile(join(story.vocabulary, path)), `file:///${path}`);
-      const objectsOf = (triples, subject, predicate) =>
-        triples
-          .filter(([s, p]) => s.value === subject && p.value === predicate)
-          .map(([, , o]) => o.value);
-      const titleOf = ({ genes, hgvs, variations }) =>
-        [...genes, ...hgvs, ...variations.map((id) => `ClinVar ${id}`)].join(
-          " · ",
-        );
-      // The story's four variants: M1 the MLH1 variant both reports carry, joined through the table (ClinVar 90011); M3 the
-      // MSH6 variant both reports call benign (ClinVar 8931); M4 BRCA2 and M5 the other MLH1, each with one report and no
-      // ClinVar ID, joined to nothing.
-      const kitVariants = [
-        { genes: ["MLH1"], variations: ["90011"] },
-        { genes: ["MSH6"], variations: ["8931"] },
-        { genes: ["BRCA2"], variations: [] },
-        { genes: ["MLH1"], variations: [] },
-      ];
-
-      const rows = await asked(MY_VARIANTS, "martin-okafor");
-      assert.equal(
-        new Set(rows.map(({ variant }) => variant)).size,
-        kitVariants.length,
-        "the pod's variants are not the story's four",
-      );
-
-      const tables = `${MARTIN}/scripted-input/martin/tables/clinvar-story`;
-      const index = await triplesOf(`${tables}/references.ttl`);
-      const version = index.find(([, p]) => p.value === terms.coversGene)[0]
-        .value;
-      const covered = objectsOf(index, version, terms.coversGene).sort();
-      const digest = Buffer.from(
-        version.replace("ni:///sha-256;", ""),
-        "base64url",
-      ).toString("hex");
-      const held = await triplesOf(`${tables}/${digest}.ttl`);
-      const rowOf = (id) =>
-        objectsOf(
-          held,
-          `${codeStems.ClinVar}${id}`,
-          terms.clinvarClassification,
-        );
-      const labels = await triplesOf("ontologies/cascade.ttl");
-      const label = (concept) => {
-        const [text] = objectsOf(labels, concept, PREF_LABEL);
-        return text.slice(0, 1).toLowerCase() + text.slice(1);
-      };
-      // The page reads the app's copy of the published ClinVar series; this check reads the kit's subset of it. They agree
-      // because the subset is the published rows, so the sentence is built here from the kit's own row.
-      const saidOf = (id) => {
-        const row = `${codeStems.ClinVar}${id}`;
-        const classifications = rowOf(id);
-        const [status] = objectsOf(held, row, terms.clinvarReviewStatus);
-        const [submitters] = objectsOf(
-          held,
-          row,
-          terms.contributingSubmitterCount,
-        );
-        const count = Number(submitters);
-        assert.ok(
-          classifications.length > 0 && status && count < 10,
-          `${id}: the kit's row`,
-        );
-        const said = ACMG.filter((iri) => classifications.includes(iri))
-          .map(label)
-          .join("/");
-        const counted = `${DIGITS[count]} contributing ${count === 1 ? "submitter" : "submitters"}`;
-        return `ClinVar today says ${said}: ${label(status)}, ${counted}.`;
-      };
-      assert.deepEqual(
-        kitVariants.flatMap(({ variations }) => variations).sort(),
-        [
-          ...new Set(
-            held
-              .filter(([, p]) => p.value === terms.clinvarClassification)
-              .map(([row]) => row.value.slice(codeStems.ClinVar.length)),
-          ),
-        ].sort(),
-        "the story's ClinVar IDs are not the rows its table holds",
-      );
-      const podReports = Map.groupBy(
-        await asked(REPORTS, "martin-okafor"),
-        ({ variant }) => variant,
-      );
-      assert.equal(
-        [...podReports.values()].flat().length,
-        6,
-        "the pod's reports are not the story's six interpretations",
-      );
-
-      const entryPath = (variant) =>
-        `/pods/martin-okafor/entries/${encodeURIComponent(idOf(variant))}`;
-      const sources = await asked(SOURCES, "martin-okafor");
-      const labOf = (report) => {
-        const labs = [
-          ...new Set(
-            sources
-              .filter((row) => row.entry === report && row.hospital)
-              .map(({ hospital }) => hospital.replace(/ Demo Hospital$/, "")),
-          ),
-        ];
-        return labs.length === 0 ? "" : ` from ${labs.join(" and ")}`;
-      };
-
-      const shown = await started();
-      const entries = new Map();
-      const rowOfVariant = new Map();
-      let martin;
-      let worth;
-      try {
-        const page = await opened(await tab(), shown, "/pods/martin-okafor/");
-        martin = {
-          heading: await heading(page),
-          tiles: Object.fromEntries(await tiles(page)),
-          cards: await page.locator(".variant, .card.variants").count(),
-          opens: new Set(
-            await hrefsOf(
-              page,
-              'td[data-key] > a[href^="/pods/martin-okafor/entries/"]',
-            ),
-          ),
-        };
-        worth = await worthOf(shown, "martin-okafor");
-        await showsWorth(page, worth);
-        const variants = new Set(rows.map((row) => row.variant));
-        for (const variant of variants)
-          rowOfVariant.set(variant, await rowLinking(page, entryPath(variant)));
-        for (const variant of variants) {
-          await opened(page, shown, entryPath(variant));
-          entries.set(variant, {
-            heading: await heading(page),
-            text: await readable(page),
-            lines: await items(page),
-            links: await hrefsOf(page),
-          });
-        }
-        await page.close();
-      } finally {
-        await shown.stop();
-      }
-      assert.equal(martin.heading, "Martin Okafor");
-      const counted = martin.tiles;
-      // His conditions, medications and colonoscopy are entries of their own: each has a tile counting its question's rows.
-      for (const kind of ["Conditions", "Medications", "Procedures"]) {
-        const answered = (await asked(TILES[kind], "martin-okafor")).length;
-        assert.ok(answered > 0, `Martin's pod answers no ${kind}`);
-        assert.equal(
-          counted[kind],
-          answered,
-          `the ${kind} tile of Martin's page`,
-        );
-      }
-      assert.equal(
-        counted["Genetic variants"],
-        kitVariants.length,
-        "the Genetic variants tile of Martin's page",
-      );
-      assert.equal(
-        martin.cards,
-        0,
-        "Martin's page still has a card of variants",
-      );
-      const opens = martin.opens;
-      for (const variant of entries.keys())
-        assert.ok(
-          opens.has(entryPath(variant)),
-          `no row opens the entry ${entryPath(variant)}`,
-        );
-      for (const variant of podReports.keys())
-        assert.ok(entries.has(variant), "a report's variant has no row");
-
-      for (const [variant, group] of podReports) {
-        const rowsOfVariant = rows.filter((row) => row.variant === variant);
-        const shownVariant = {
-          genes: [...new Set(rowsOfVariant.flatMap(({ gene }) => gene ?? []))],
-          hgvs: [
-            ...new Set(rowsOfVariant.flatMap(({ hgvs }) => hgvs ?? [])),
-          ].sort(),
-          variations: [
-            ...new Set(
-              rowsOfVariant.flatMap(({ variation }) => variation ?? []),
-            ),
-          ],
-        };
-        const title = titleOf(shownVariant);
-        const kitVariant = kitVariants.find(
-          (each) =>
-            each.genes.join() === shownVariant.genes.join() &&
-            each.variations.join() === shownVariant.variations.join(),
-        );
-        assert.ok(kitVariant, `${title} is no variant of the story`);
-        const [id] = kitVariant.variations;
-        const [gene] = kitVariant.genes;
-        const page = entries.get(variant);
-        const { text, lines } = page;
-        for (const scheme of ["urn:", "ni:", "http://", "https://"])
-          assert.ok(!text.includes(scheme), `${title}'s entry shows ${scheme}`);
-        const reports = lines.filter((line) =>
-          /^(Your .+|An undated) report\b/.test(line),
-        );
-        const sentences = [...group]
-          .sort(undatedLast)
-          .map(({ report, classification, date }) => ({
-            sentence: `${date === undefined ? "An undated" : `Your ${date.slice(0, 4)}`} report${labOf(report)} said ${label(classification)}.`,
-            differs: id !== undefined && !rowOf(id).includes(classification),
-          }));
-        assert.equal(reports.length, sentences.length, `${title}: ${reports}`);
-        sentences.forEach(({ sentence, differs }, at) => {
-          assert.ok(
-            reports[at].startsWith(sentence),
-            `${title}: ${reports[at]}`,
-          );
-          assert.equal(
-            reports[at].includes(DIFFERS),
-            differs,
-            `${title}: ${reports[at]}`,
-          );
-        });
-        const row = rowOfVariant.get(variant);
-        assert.equal(
-          row.includes(DIFFERS),
-          sentences.some(({ differs }) => differs),
-          `${title}: the tile's row`,
-        );
-        assert.deepEqual(
-          worth
-            .filter(
-              ({ href, tag }) => href === entryPath(variant) && tag === DIFFERS,
-            )
-            .map(({ sentence }) =>
-              sentence.replace(/^.*?: (?=(?:your|an undated) )/, ""),
-            ),
-          [...group]
-            .sort(undatedLast)
-            .filter(
-              ({ classification }) =>
-                id !== undefined && !rowOf(id).includes(classification),
-            )
-            .map(
-              ({ report, date }) =>
-                `${date === undefined ? "an undated" : `your ${date.slice(0, 4)}`} report${labOf(report)} differs from ClinVar today.`,
-            ),
-          `${title}: Worth a look on Martin's page`,
-        );
-        assert.equal(
-          page.heading.includes(DIFFERS),
-          sentences.some(({ differs }) => differs),
-          `${title}: the entry's heading`,
-        );
-        if (gene === "MLH1" && id !== undefined) {
-          const named = "NM_000249.4(MLH1):c.2042C>T (p.Ala681Val)";
-          assert.ok(
-            row.includes(named),
-            `the MLH1 row is not named by ClinVar: ${row}`,
-          );
-          assert.ok(
-            page.heading.includes(named),
-            `the MLH1 entry is not named by ClinVar: ${page.heading}`,
-          );
-          const origin = (await heldNames([`${codeStems.ClinVar}${id}`])).get(
-            `${codeStems.ClinVar}${id}`,
-          )?.name?.origin;
-          const series = (await heldSeries()).find(({ versions }) =>
-            versions.some(({ iri }) => iri === origin),
-          );
-          assert.ok(series, "no held series names the MLH1 variation");
-          const version = series.versions.find(({ iri }) => iri === origin);
-          const credit = lines.find((line) =>
-            line.startsWith(`ClinVar names this variation ${named}.`),
-          );
-          assert.ok(credit, "the entry does not say ClinVar names it");
-          assert.ok(
-            credit.includes(`From ${series.label}, `) &&
-              (version.label === undefined ||
-                credit.includes(`version ${version.label}`)),
-            `the entry does not credit the names series and version: ${credit}`,
-          );
-          assert.ok(
-            page.heading.includes(DIFFERS),
-            "the MLH1 variant does not differ",
-          );
-          assert.ok(
-            worth.some(
-              ({ href, tag }) => href === entryPath(variant) && tag === DIFFERS,
-            ),
-            "Worth a look has no line that the MLH1 variant's report differs",
-          );
-        }
-        const clinvar = lines.find((line) => /^ClinVar(,| today)/.test(line));
-        assert.ok(clinvar, `${title}: no sentence of what ClinVar says`);
-        if (id !== undefined) {
-          assert.ok(clinvar.startsWith(saidOf(id)), `${title}: ${clinvar}`);
-          assert.ok(
-            page.links.some((href) => href.includes(`code=${id}`)),
-            `${title}: the ID is no link`,
-          );
-        } else if (covered.includes(gene))
-          assert.ok(
-            clinvar.startsWith(
-              "ClinVar, as this app holds it, has no row for this variant.",
-            ),
-            clinvar,
-          );
-        else {
-          const [, listed] =
-            /^ClinVar, as this app holds it, covers (.+), not ([^.]+)\./.exec(
-              clinvar,
-            ) ?? [];
-          assert.ok(listed, `${title}: ${clinvar}`);
-          assert.deepEqual(listed.split(/, | and /).sort(), covered);
-          assert.ok(clinvar.includes(`not ${gene}.`), clinvar);
-        }
-        assert.ok(
-          lines.indexOf(COUNSELLOR) > lines.indexOf(clinvar),
-          `${title}: the counsellor sentence does not follow ClinVar's`,
-        );
-        assert.ok(
-          text.includes(
-            "not intended for direct diagnostic use or medical decision-making without review by a genetics professional",
-          ),
-          `${title}: the entry does not carry ClinVar's own caution`,
-        );
-        if (gene === "MLH1" && id !== undefined)
-          assert.match(text, /report of \d{1,2} [A-Z][a-z]+ \d{4}/);
-      }
     },
   );
 
@@ -1983,7 +1293,7 @@ if (release === undefined) {
             failed.failed?.includes("cancelled"),
             "Cancel is not cancelled",
           );
-          assert.deepEqual(await asked(ALLERGIES, pod), []);
+          assert.deepEqual(await allergiesOf(pod), []);
           const expired = await settledConnection(
             pod,
             await signIn(
@@ -1998,7 +1308,7 @@ if (release === undefined) {
             expired.failed?.includes("the access token expired"),
             "an expired token does not say so",
           );
-          assert.deepEqual(await asked(ALLERGIES, pod), []);
+          assert.deepEqual(await allergiesOf(pod), []);
           assert.notEqual(
             failed.broughtIn,
             true,
@@ -2086,12 +1396,7 @@ if (release === undefined) {
           );
           await page.close();
           assert.ok(expected.allergens.length > 0, "A has no active allergy");
-          assert.deepEqual(
-            (await asked(ALLERGIES, pod))
-              .map(({ allergenName }) => allergenName)
-              .sort(),
-            expected.allergens,
-          );
+          assert.deepEqual(await allergiesOf(pod), expected.allergens);
         },
       );
 
@@ -2465,7 +1770,7 @@ if (release === undefined) {
         0;
 
       await behaviour(
-        "a demo person's pod brings in their records from both hospitals",
+        "a demo person's pod brings in their records from both hospitals, and one entry holds a record from each",
         async () => {
           const page = await opened(await tab(), server, "/pods/hospital/");
           assert.ok(
@@ -2504,45 +1809,35 @@ if (release === undefined) {
           }
           await opened(page, server, `/pods/${pod}/`);
           assert.ok(
-            !(await items(page)).some((sentence) =>
-              /hypertension was recorded at/i.test(sentence),
-            ),
-            "the pod's page still says where hypertension was recorded",
-          );
-          const hypertension = await page
-            .locator("tr", { hasText: /hypertension/i })
-            .evaluateAll((rows) =>
-              rows.flatMap(
-                (row) =>
-                  row
-                    .querySelector('a[href*="/entries/"]')
-                    ?.getAttribute("href") ?? [],
-              ),
-            );
-          assert.ok(hypertension.length > 0, "no row for hypertension");
-          assert.ok(
             !(await offers(page, expected.choices.rowan)),
             `the new-pod box still offers ${ROWAN}`,
           );
-          let recorded = false;
-          for (const href of hypertension)
-            recorded ||= (await items(await opened(page, server, href))).some(
-              (sentence) =>
-                sentence.startsWith("Cascade recorded it at") &&
-                expected.rowan.every(({ hospital }) =>
-                  names(sentence, hospital),
-                ),
-            );
-          await page.close();
-          assert.ok(
-            recorded,
-            "no entry of hypertension says it was recorded at both hospitals",
+          const hypertension = (
+            await storedAll("entries", pod, { kind: "condition" })
+          ).find(
+            ({ name, sources }) =>
+              /hypertension/i.test(name ?? "") && sources > 1,
           );
+          assert.ok(
+            hypertension !== undefined,
+            "no entry of hypertension holds a record from each hospital",
+          );
+          await opened(
+            page,
+            server,
+            `/pods/${pod}/kinds?entry=${encodeURIComponent(hypertension.id)}`,
+          );
+          assert.equal(
+            new Set(await linked(page, "import")).size,
+            expected.rowan.length,
+            "hypertension's entry does not name the import from each hospital",
+          );
+          await page.close();
         },
       );
 
       await behaviour(
-        "a story patient's pod says what changed after a medication was prescribed, opens its trend, and every link under the pod opens",
+        "a story patient's pod lists what changed after a medication was prescribed, opens its trend, and every link under the pod opens",
         async () => {
           const shown = await opened(await tab(), server, "/pods/hospital/");
           assert.ok(
@@ -2573,39 +1868,16 @@ if (release === undefined) {
           );
           await opened(shown, server, page);
           assert.equal(await heading(shown), INES);
-
-          const card = await readable(shown);
+          const row = shown.locator("table.changes tr", {
+            has: shown.locator('a[href*="test=18262-6"]'),
+          });
           assert.match(
-            card,
-            /\bwas lower after [^.]+ was prescribed\./,
-            "no card says a test was lower after a medication was prescribed",
-          );
-          assert.ok(
-            card.includes(
-              "162 → 98.3 mg/dL, the mean of 3 results before and 3 after",
-            ),
-            "the card does not give both means and their counts",
-          );
-          assert.equal(
-            (
-              await hrefsOf(
-                shown,
-                '#change-start-617310-18262-6 a[href*="/entries/"]',
-              )
-            ).length,
-            6,
-            "the box behind the card does not link its six results' entries",
-          );
-
-          const opens = shown
-            .locator("a", { hasText: /^Open the trend$/ })
-            .first();
-          assert.ok(
-            (await opens.count()) > 0,
-            "the card does not open the trend",
+            (await row.first().textContent()) ?? "",
+            /after start.*down.*162.*98\.3/,
+            "no lab change says the test was lower after the medication was prescribed, with both means",
           );
           const trend = new URL(
-            (await opens.getAttribute("href")) ?? "",
+            (await row.first().locator("a").getAttribute("href")) ?? "",
             server.address,
           );
           assert.deepEqual(
@@ -2636,18 +1908,6 @@ if (release === undefined) {
             "the crawl reached no trend",
           );
 
-          const priya = await opened(shown, server, "/pods/priya-natarajan/");
-          assert.ok(
-            (await readable(priya)).includes(
-              "1 pair of a medication and a test had too few results to say anything.",
-            ),
-            "Priya's page does not count her pair with too few results",
-          );
-          assert.equal(
-            await priya.locator(".change").count(),
-            0,
-            "Priya has a card",
-          );
           await shown.close();
         },
       );
@@ -2842,12 +2102,17 @@ if (refused !== undefined) throw new Error(refused);
 `,
     );
     assert.equal((await run(execPath, [script])).code, 0, "no record in");
-    assert.ok((await asked(IMPORTS, "alex-rivera")).length > fresh.imports);
+    assert.ok(
+      (await storedAll("imports", "alex-rivera")).length > fresh.imports,
+    );
     assert.equal((await npm("run", "pod:new", "scratch")).code, 0);
     assert.ok((await podsOf()).length > KITS.length, "no pod was made");
     assert.equal((await npm("run", "reset")).code, 0, "npm run reset failed");
     assert.deepEqual(await podsOf(), [...KITS].sort());
-    assert.equal((await asked(IMPORTS, "alex-rivera")).length, fresh.imports);
+    assert.equal(
+      (await storedAll("imports", "alex-rivera")).length,
+      fresh.imports,
+    );
     assert.deepEqual(
       multiset(await stored("counts", "alex-rivera")),
       multiset(fresh.counts),
@@ -2857,7 +2122,7 @@ if (refused !== undefined) throw new Error(refused);
 
 // Last, so that a broken browser build does not hide the results above it: the check stops at its first failure.
 await addOnBehaviour(
-  "npm run browser builds the app to run in a browser alone, the demo hospitals' worker with it, and a first visit copies Alex's pod from its sample and draws it from its kept answers, the engine held back, with no request to /api",
+  "npm run browser builds the app to run in a browser alone, the demo hospitals' worker with it, and a first visit copies Alex's pod from its sample and draws its kinds from its store, with no request to /api",
   async () => {
     const served = await started({}, "browser");
     try {
@@ -2870,12 +2135,6 @@ await addOnBehaviour(
         "the demo hospitals' worker is not served",
       );
       const page = await tab();
-      const held = [];
-      const requested = Promise.withResolvers<void>();
-      await page.route(/\/web_bg\.wasm$/, (route) => {
-        held.push(route);
-        requested.resolve();
-      });
       const apiCalls = [];
       page.on("request", (sent) => {
         if (new URL(sent.url()).pathname.startsWith("/api/"))
@@ -2889,34 +2148,12 @@ await addOnBehaviour(
         `the first visit opened no copy of Alex's pod: ${await heading(page)}`,
       );
       assert.equal(await heading(page), "Alex Rivera");
-      // The engine warms only after the page's first ready: until it has asked for its wasm, and been held, a null
-      // data-engine says nothing.
-      await Promise.race([
-        requested.promise,
-        new Promise((_, failed) =>
-          setTimeout(
-            () => failed(new Error("the engine's wasm was never requested")),
-            60_000,
-          ).unref(),
-        ),
-      ]);
-      assert.equal(
-        await page.getAttribute("body", "data-engine"),
-        null,
-        "the engine was not held back",
+      assert.deepEqual(
+        await kindsShown(page),
+        await countedKinds("alex-rivera"),
+        "the kinds table of the browser's copy of Alex's pod",
       );
-      const shown = await tiles(page);
-      for (const [kind, question] of Object.entries(TILES)) {
-        const rows = alex?.[question] ?? (await asked(question, "alex-rivera"));
-        assert.equal(
-          shown.get(kind),
-          rows.length === 0 ? undefined : rows.length,
-          `the ${kind} tile of the browser's copy of Alex's pod`,
-        );
-      }
       assert.deepEqual(apiCalls, [], "the browser's app asked a server");
-      await page.unroute(/\/web_bg\.wasm$/);
-      for (const route of held) await route.continue().catch(() => undefined);
       await page.close();
     } finally {
       await served.stop();

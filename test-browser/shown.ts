@@ -16,7 +16,12 @@ export function watched(page: Page): Page {
   };
   page.on("pageerror", (error) => say(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") say(message.text());
+    if (message.type() === "error")
+      say(`${message.text()} (${message.location().url || "no address"})`);
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400)
+      say(`${response.url()} answered ${response.status()}`);
   });
   page.on("requestfailed", (request) =>
     say(`${request.url()}: ${request.failure()?.errorText ?? ""}`),
@@ -225,18 +230,23 @@ export function readable(page: Page): Promise<string> {
   });
 }
 
-/** Each tile the pod's page shows, by its kind, with the count it shows. */
-export async function tiles(page: Page): Promise<Map<string, number>> {
+/** The kinds table the page shows (a pod's page, or its Entries by kind): each kind's entries, by kind. */
+export async function kindsShown(page: Page): Promise<Map<string, number>> {
   return new Map(
-    await page.$$eval(".tiles .tile", (shown) =>
-      shown.map(
-        (tile) =>
-          [
-            tile.querySelector(".kind")?.textContent ?? "",
-            Number(tile.querySelector(".count")?.textContent),
-          ] as [string, number],
-      ),
-    ),
+    await page.$$eval("table", (tables) => {
+      const kinds = tables.find(
+        (table) =>
+          [...table.querySelectorAll("thead th")]
+            .map((cell) => (cell.textContent ?? "").trim())
+            .join(" ") === "kind entries records",
+      );
+      return [...(kinds?.querySelectorAll("tbody tr") ?? [])].map((row) => {
+        const [kind, entries] = [...row.querySelectorAll("td")].map((cell) =>
+          (cell.textContent ?? "").trim(),
+        );
+        return [kind ?? "", Number(entries)] as [string, number];
+      });
+    }),
   );
 }
 
