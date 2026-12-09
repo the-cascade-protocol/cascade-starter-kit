@@ -76,6 +76,49 @@ export interface PodApi extends WritesApi, HospitalsApi {
     | CompactAnswer
   >;
   setWorldDate(input: { date: string }): Promise<{ asOf?: string }>;
+  counts(input: { pod: string }): Promise<{ kinds: KindCount[] }>;
+  entries(input: {
+    pod: string;
+    kind?: string;
+    status?: string;
+    q?: string;
+    sort?: "name" | "date";
+    order?: "asc" | "desc";
+    limit?: number;
+    cursor?: string;
+  }): Promise<{ entries: EntryListed[]; next?: string }>;
+  entry(input: { pod: string; entry: string }): Promise<EntryShown>;
+}
+
+/** How much a pod holds of one kind, as the store counts it (#1124). */
+export interface KindCount {
+  readonly kind: string;
+  readonly records: number;
+  readonly current: number;
+  readonly entries: number;
+}
+
+/** One entry as the store lists it. */
+export interface EntryListed {
+  readonly id: string;
+  readonly kind: string;
+  readonly name: string | null;
+  readonly status: string | null;
+  readonly criticality: string | null;
+  readonly date: string | null;
+  readonly sources: number;
+}
+
+/** One entry with its records, its lead's first. */
+export interface EntryShown extends EntryListed {
+  readonly members: readonly {
+    readonly record: string;
+    readonly lead: boolean;
+    readonly name: string | null;
+    readonly status: string | null;
+    readonly version: string | null;
+    readonly documents: readonly string[];
+  }[];
 }
 
 /** A hospital of the directory, as PodApi's `hospitals` lists it. */
