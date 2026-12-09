@@ -16,7 +16,6 @@ import {
   pullFiles,
   type Row,
   textRow,
-  timelineIn,
 } from "cascade-runtime";
 import { keptStore } from "cascade-runtime/store";
 import { withPod } from "cascade-runtime/tools";
@@ -84,8 +83,11 @@ const { changeSaid, entryId, NEVER, TOOLS } =
   };
 
 const STATIN = "story-statin";
-/** What the tables call atorvastatin, which no record of the pod calls it. */
-const TABLES_NAME = "the tables' atorvastatin";
+/**
+ * What the pod's RxNorm names table calls atorvastatin 20 MG Oral Tablet (RxNorm 617310): its skos:prefLabel in the
+ * table's current version, the one the package's starter tables carry (M10).
+ */
+const RXNORM_NAME = "atorvastatin 20 MG Oral Tablet";
 const KEY = "sk-test-key-that-must-not-leave";
 const pods = new Map<string, Pod>();
 let api: Api;
@@ -106,9 +108,6 @@ function apiOverStatin(): Promise<Api> {
     );
     assert.equal(imported.refused, undefined);
     pods.set(STATIN, statin);
-    const atorvastatin = timelineIn(
-      statin.store!.medicationHistory!() as never,
-    ).find(({ notation }) => notation === "617310")!.code;
     return appPodApi<Api>({
       pods: {
         names: async () => [...pods.keys()],
@@ -117,15 +116,7 @@ function apiOverStatin(): Promise<Api> {
       },
       tables: async () => ({
         held: async () => [],
-        about: async (codes: string[]) =>
-          new Map(
-            codes
-              .filter((code) => code === atorvastatin)
-              .map((code) => [
-                code,
-                { name: { label: TABLES_NAME, altLabels: [] } },
-              ]),
-          ),
+        about: async () => new Map(),
       }),
       opensEncrypted: true,
       unsaid() {},
@@ -393,7 +384,7 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
       assert.ok(!toModel.includes('"rows"'));
     });
 
-    it("says each finding in the app's sentence for it, naming the medication as its record does", async () => {
+    it("says each finding in the app's sentence for it, naming the medication as the pod's names table does", async () => {
       const { found: pageFindings } = await api.tool({
         pod: STATIN,
         tool: "find_changes",
@@ -411,7 +402,18 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
       const same = (found!.output as { said: string; key: string }[]).find(
         ({ key }) => key === whole!.key,
       );
-      assert.equal(same!.said, changeSaid(whole, new Map()));
+      const medication = (whole as unknown as { medication: { code: string } })
+        .medication.code;
+      assert.equal(
+        same!.said,
+        changeSaid(
+          whole,
+          new Map([
+            [medication, { name: { label: RXNORM_NAME, altLabels: [] } }],
+          ]),
+        ),
+      );
+      assert.ok(same!.said.includes(RXNORM_NAME), same!.said);
     });
 
     it("names the pod and the address on screen in the model's instructions", () => {
