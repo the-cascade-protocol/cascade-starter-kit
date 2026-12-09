@@ -549,6 +549,7 @@ export function PodPage({
   held: readonly Series[];
 }) {
   const address = useAddress();
+  const { store } = useHost();
   useReopenedBox(shown.pod);
   const {
     pod,
@@ -599,9 +600,11 @@ export function PodPage({
     <>
       <h1>{personName(pod, titles)}</h1>
       <p className={leadLook}>{lead}</p>
-      <p>
-        <a href={address.kinds(pod)}>Entries by kind</a>
-      </p>
+      {store && (
+        <p>
+          <a href={address.kinds(pod)}>Entries by kind</a>
+        </p>
+      )}
       {places.length > 0 && (
         <ul className="chips mt-0 mr-0 mb-6 ml-0 flex list-none flex-wrap gap-[0.4rem] p-0">
           {places.map((place) => (

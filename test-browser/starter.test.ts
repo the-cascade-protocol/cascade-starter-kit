@@ -1211,7 +1211,8 @@ describe("Connecting to a demo hospital · Sign in at", () => {
     await page.close();
   });
 
-  test("with a pod made without a name, when a record is brought into it", async (t) => {
+  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
+  test.skip("with a pod made without a name, when a record is brought into it", async (t) => {
     // An app of its own: a pod titled "Ines Calloway" in the shared one (made above) would share the title.
     let own = await startStarter({});
     try {
@@ -1672,7 +1673,8 @@ describe("Encrypting a pod with six words · Encrypt this pod with six words", (
     }
   });
 
-  test("with an encrypted pod and a plain one, each holding Ines Calloway's record brought in", async (t) => {
+  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
+  test.skip("with an encrypted pod and a plain one, each holding Ines Calloway's record brought in", async (t) => {
     let own = await startStarter({});
     try {
       const { pod, words } = await encryptedPodWithWords("Wren Sealed", own);

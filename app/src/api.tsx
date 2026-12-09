@@ -245,6 +245,8 @@ export interface Host {
   openSignIn?(): () => void;
   /** What this host says of a failed sign-in where its cause differs from the app's: a sentence by failure kind. */
   readonly failures?: Readonly<Record<string, Failure>>;
+  /** Whether the host keeps a store beside each pod, which the lists of entries read (#1124): the Node target's. */
+  readonly store?: boolean;
   /** The chat with a model, on a host that has one: the Node target's. */
   readonly chat?: HostChat;
 }
