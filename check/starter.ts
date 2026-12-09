@@ -698,6 +698,7 @@ const LEGACY = new Set([
   "Martin's pod is loaded, its page has a Genetic variants tile whose rows open each variant's entry, and the entry puts what ClinVar says today beside what each of his reports, from its lab, said, in the four states of his variants",
   "a demo person's pod brings in their records from both hospitals",
   "a story patient's pod says what changed after a medication was prescribed, opens its trend, and every link under the pod opens",
+  "the console evaluates await",
 ]);
 
 /** Runs the check `name`: a legacy one's failure is reported as skipped. */

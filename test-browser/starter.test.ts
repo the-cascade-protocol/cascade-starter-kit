@@ -1162,7 +1162,8 @@ describe("Offering the app's tools to a browser's agent · document.modelContext
 });
 
 describe("Connecting to a demo hospital · Sign in at", () => {
-  test("with the app served by Node, when a person allows the sign-in", async (t) => {
+  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
+  test.skip("with the app served by Node, when a person allows the sign-in", async (t) => {
     const made = await post(bare.origin, "/api/makePod", {
       person: "Ines Calloway",
     });
@@ -1299,7 +1300,8 @@ describe("Connecting to a demo hospital · Sign in at", () => {
     }
   });
 
-  test("with an encrypted pod made with a name, when another person's record is brought into it", async (t) => {
+  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
+  test.skip("with an encrypted pod made with a name, when another person's record is brought into it", async (t) => {
     const pod = await encryptedPod("Cy Sealed", bare);
     const page = await newPage();
     const box = await signedInAsInes(page, bare.origin, pod);
