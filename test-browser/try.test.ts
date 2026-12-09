@@ -1595,8 +1595,7 @@ describe("Naming records by the reference tables · try/tables/", () => {
     }
   });
 
-  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
-  test.skip("with Priya Natarajan's sample pod, once the tables are ready", async (t) => {
+  test("with Priya Natarajan's sample pod, at its panel and class screens", async (t) => {
     const context = await browser.newContext();
     await context.addInitScript(recordDraws);
     try {
@@ -1607,42 +1606,9 @@ describe("Naming records by the reference tables · try/tables/", () => {
         timeout: 60_000,
       });
       await page.goto(
-        `${served.url}${AT.pod("priya-natarajan")}#see-lab-results`,
+        `${served.url}${AT.pod("priya-natarajan")}panel?panel=${encodeURIComponent("http://loinc.org/rdf/24326-1")}`,
       );
       await settled(page);
-      await page.waitForSelector('body[data-tables="ready"]', {
-        timeout: 120_000,
-      });
-      const tests = (
-        await page
-          .locator("#see-lab-results tbody td:first-child")
-          .allInnerTexts()
-      ).map((text) => text.trim());
-      await t.test(
-        "names her potassium result by LOINC, not by the record's own name",
-        async () => {
-          assert.ok(
-            tests.includes("Potassium [Moles/volume] in Serum or Plasma"),
-            `no potassium result is named by LOINC among ${tests.join("; ")}`,
-          );
-          assert.ok(
-            !tests.includes("Potassium"),
-            "a result keeps the record's own name",
-          );
-        },
-      );
-      await inPlace(page, () =>
-        page
-          .locator("#see-lab-results tbody td:first-child a", {
-            hasText: "Potassium",
-          })
-          .first()
-          .click(),
-      );
-      await page.waitForSelector("text=In LOINC panels", { timeout: 60_000 });
-      await inPlace(page, () =>
-        page.locator('main a[href$="24326-1"]').click(),
-      );
       await page.waitForFunction(
         () =>
           document
@@ -1651,18 +1617,15 @@ describe("Naming records by the reference tables · try/tables/", () => {
         undefined,
         { timeout: 120_000 },
       );
-      await t.test(
-        "opens the electrolytes panel from her potassium result",
-        async () => {
-          const { pathname, searchParams } = new URL(page.url());
-          assert.equal(pathname, "/try/pods/priya-natarajan/panel");
-          assert.match(searchParams.get("panel") ?? "", /24326-1$/);
-          assert.match(
-            (await page.textContent("main h1")) ?? "",
-            /^Your results in/,
-          );
-        },
-      );
+      await t.test("opens the electrolytes panel at its address", async () => {
+        const { pathname, searchParams } = new URL(page.url());
+        assert.equal(pathname, "/try/pods/priya-natarajan/panel");
+        assert.match(searchParams.get("panel") ?? "", /24326-1$/);
+        assert.match(
+          (await page.textContent("main h1")) ?? "",
+          /^Your results in/,
+        );
+      });
       const panel = ((await page.locator("main").innerText()) ?? "").replace(
         /\s+/g,
         " ",
@@ -1695,11 +1658,8 @@ describe("Naming records by the reference tables · try/tables/", () => {
           );
         },
       );
-      await page.goto(`${served.url}${AT.pod("priya-natarajan")}`);
+      await page.goto(`${served.url}${AT.classes("priya-natarajan")}`);
       await settled(page);
-      await inPlace(page, () =>
-        page.click(".tiles .tile-box:has(.kind:text-is('Medications')) a.by"),
-      );
       await page.waitForFunction(
         () =>
           document.querySelector("main h1")?.textContent ===
@@ -1708,12 +1668,9 @@ describe("Naming records by the reference tables · try/tables/", () => {
         { timeout: 120_000 },
       );
       await page.waitForSelector("main .card h2", { timeout: 120_000 });
-      await t.test(
-        "opens Medicines by class from the Medications tile, without loading a page",
-        async () => {
-          assert.equal(await page.textContent("main h1"), "Medicines by class");
-        },
-      );
+      await t.test("opens Medicines by class at its address", async () => {
+        assert.equal(await page.textContent("main h1"), "Medicines by class");
+      });
       const body = ((await page.locator("main").innerText()) ?? "").replace(
         /\s+/g,
         " ",
@@ -1742,6 +1699,41 @@ describe("Naming records by the reference tables · try/tables/", () => {
           "lisinopril is given the class FDA gives lisinopril anhydrous",
         );
       });
+    } finally {
+      await context.close();
+    }
+  });
+
+  // legacy: no store screen names a result by its code's table yet (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with Priya Natarajan's sample pod, her results named by LOINC", async (t) => {
+    const context = await browser.newContext();
+    try {
+      const page = watched(await context.newPage());
+      await page.goto(
+        `${served.url}${AT.pod("priya-natarajan")}#see-lab-results`,
+      );
+      await settled(page);
+      await page.waitForSelector('body[data-tables="ready"]', {
+        timeout: 120_000,
+      });
+      const tests = (
+        await page
+          .locator("#see-lab-results tbody td:first-child")
+          .allInnerTexts()
+      ).map((text) => text.trim());
+      await t.test(
+        "names her potassium result by LOINC, not by the record's own name",
+        async () => {
+          assert.ok(
+            tests.includes("Potassium [Moles/volume] in Serum or Plasma"),
+            `no potassium result is named by LOINC among ${tests.join("; ")}`,
+          );
+          assert.ok(
+            !tests.includes("Potassium"),
+            "a result keeps the record's own name",
+          );
+        },
+      );
     } finally {
       await context.close();
     }
