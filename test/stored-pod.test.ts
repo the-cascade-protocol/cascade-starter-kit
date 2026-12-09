@@ -96,7 +96,11 @@ const stored = {
     {
       key: "stop:1:2",
       kind: "after stop",
-      medication: { name: "metformin 500 MG Oral Tablet", date: "2024-04-15" },
+      medication: {
+        name: "metformin 500 MG Oral Tablet",
+        notation: "861007",
+        date: "2024-04-15",
+      },
       test: { code: "http://loinc.org/rdf/4548-4", name: "Hemoglobin A1c" },
       unit: "%",
       direction: "up",
@@ -165,13 +169,12 @@ describe("A pod's page from its store · StoredPod", () => {
     assert.doesNotMatch(textOf(markup), /urn:|ni:|https?:\/\//);
   });
 
-  it("links each lab change to its test's trend beside the medication", () => {
+  it("links each lab change to its test's trend beside the medication, by their codes", () => {
     assert.ok(
       linksOf(markup).some(
         ({ text, href }) =>
           text === "Hemoglobin A1c" &&
-          href ===
-            "/pods/alex-rivera/trend?test=4548-4&medication=metformin+500+MG+Oral+Tablet",
+          href === "/pods/alex-rivera/trend?test=4548-4&medication=861007",
       ),
       JSON.stringify(linksOf(markup)),
     );

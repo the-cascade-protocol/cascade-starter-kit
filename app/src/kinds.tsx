@@ -742,8 +742,12 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
                   <td>
                     <a
                       href={address.trend(pod, {
-                        test: notationOf(change.test.code) ?? change.test.code,
-                        medication: change.medication.name,
+                        test:
+                          change.test.notation ??
+                          notationOf(change.test.code) ??
+                          change.test.code,
+                        medication:
+                          change.medication.notation ?? change.medication.name,
                       })}
                     >
                       {change.test.name ?? change.test.code}

@@ -111,8 +111,17 @@ export interface AgreementRow {
 export interface LabChangeListed {
   readonly key: string;
   readonly kind: "after start" | "after stop";
-  readonly medication: { readonly name: string; readonly date: string };
-  readonly test: { readonly code: string; readonly name?: string };
+  readonly medication: {
+    readonly name: string;
+    /** Its RxNorm code's notation, when it has one. */
+    readonly notation?: string;
+    readonly date: string;
+  };
+  readonly test: {
+    readonly code: string;
+    readonly notation?: string;
+    readonly name?: string;
+  };
   readonly unit: string;
   readonly direction: "up" | "down" | "not enough results";
   readonly before: { readonly count: number; readonly mean: number };
