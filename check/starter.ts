@@ -181,7 +181,10 @@ async function allergiesOf(pod) {
 
 /** The kinds the pod's store counts, each with its entries, those with none left out. */
 async function countedKinds(pod) {
-  const { kinds } = await stored("counts", pod);
+  const kinds: { kind: string; entries: number }[] = await stored(
+    "counts",
+    pod,
+  );
   return new Map(
     kinds
       .filter(({ entries }) => entries > 0)
@@ -863,7 +866,10 @@ const server = await (async () => {
     await page.goto(new URL("/", server.address).href);
     await page.waitForURL((url) => url.pathname === "/pods/alex-rivera/");
     await pageShows(page, server, "alex-rivera", "Alex Rivera");
-    const { items: review } = await stored("review", "alex-rivera");
+    const review: { names: string[] }[] = await stored(
+      "review",
+      "alex-rivera",
+    );
     assert.deepEqual(
       await linked(page, "record"),
       review.flatMap(({ names }) => names),
