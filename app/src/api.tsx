@@ -76,6 +76,74 @@ export interface PodApi extends WritesApi, HospitalsApi {
     | CompactAnswer
   >;
   setWorldDate(input: { date: string }): Promise<{ asOf?: string }>;
+  /** The store's calls (#1124), read as `KindCount`, `EntryListed` and `EntryShown` say. */
+  counts(input: { pod: string }): Promise<unknown>;
+  entries(input: {
+    pod: string;
+    kind?: string;
+    status?: string;
+    q?: string;
+    sort?: "name" | "date";
+    order?: "asc" | "desc";
+    limit?: number;
+    cursor?: string;
+  }): Promise<unknown>;
+  entry(input: { pod: string; entry: string }): Promise<unknown>;
+  review(input: { pod: string }): Promise<unknown>;
+  imports(input: {
+    pod: string;
+    limit?: number;
+    cursor?: string;
+  }): Promise<unknown>;
+}
+
+/** One thing the store lists for review (#1124): its kind, what it is about, and the records it names. */
+export interface ReviewListed {
+  readonly kind: string;
+  readonly about: string;
+  readonly names: readonly string[];
+}
+
+/** One import or entry session, as the store lists them. */
+export interface ImportListed {
+  readonly id: string;
+  readonly kind: "import" | "entry";
+  readonly started: string | null;
+  readonly adapter: string | null;
+  readonly documents: readonly string[];
+  readonly added: number;
+  readonly changed: number;
+}
+
+/** How much a pod holds of one kind, as the store counts it (#1124). */
+export interface KindCount {
+  readonly kind: string;
+  readonly records: number;
+  readonly current: number;
+  readonly entries: number;
+}
+
+/** One entry as the store lists it. */
+export interface EntryListed {
+  readonly id: string;
+  readonly kind: string;
+  readonly name: string | null;
+  readonly status: string | null;
+  readonly criticality: string | null;
+  readonly date: string | null;
+  readonly sources: number;
+}
+
+/** One entry with its records, its lead's first. */
+export interface EntryShown extends EntryListed {
+  readonly members: readonly {
+    readonly record: string;
+    readonly lead: boolean;
+    readonly name: string | null;
+    readonly status: string | null;
+    readonly version: string | null;
+    readonly documents: readonly string[];
+  }[];
 }
 
 /** A hospital of the directory, as PodApi's `hospitals` lists it. */
@@ -201,6 +269,8 @@ export interface Host {
   openSignIn?(): () => void;
   /** What this host says of a failed sign-in where its cause differs from the app's: a sentence by failure kind. */
   readonly failures?: Readonly<Record<string, Failure>>;
+  /** Whether the host keeps a store beside each pod, which the lists of entries read (#1124): the Node target's. */
+  readonly store?: boolean;
   /** The chat with a model, on a host that has one: the Node target's. */
   readonly chat?: HostChat;
 }

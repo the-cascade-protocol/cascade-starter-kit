@@ -77,6 +77,7 @@ export const host: Host = {
   },
   people,
   samples: [],
+  store: true,
   firstVisit: async () => undefined,
   engine: async () => undefined,
   tables: async () => undefined,

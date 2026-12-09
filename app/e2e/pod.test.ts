@@ -14,8 +14,8 @@ test.describe("The app in a browser · npm run test:e2e", () => {
         await expect(body).toHaveAttribute("data-state", /^(ready|error)$/);
         await expect(body).toHaveAttribute("data-state", "ready");
       });
-      await test.step("draws its first tiles", async () => {
-        await expect(page.locator(".tiles .tile").first()).toBeVisible();
+      await test.step("lists the kinds it holds", async () => {
+        await expect(page.getByRole("link", { name: "allergy" })).toBeVisible();
       });
     } catch (error) {
       console.log(

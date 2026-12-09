@@ -62,6 +62,7 @@ import {
 import { useAddress } from "./address.tsx";
 import { useHost, type ConnectionNow, type PodApi } from "./api.tsx";
 import { AskButton } from "./ask.tsx";
+import { type Stored, StoredPod, storedOf } from "./kinds.tsx";
 import { Chart } from "./chart.tsx";
 import { Connection, SignIn, WorldDate } from "./hospitals.tsx";
 import {
@@ -702,6 +703,8 @@ type Named = Pick<PodShown, "about" | "said">;
 interface PodRead {
   readonly shown: Omit<PodShown, "about" | "said">;
   readonly named: Named | Promise<Named>;
+  /** On a host that keeps a store (#1124): what the page shows, from the store's calls, in place of the answers. */
+  readonly stored?: Stored;
 }
 
 async function namedOf(api: PodApi, pod: string): Promise<Named> {
@@ -736,12 +739,13 @@ async function connectionAt(
  * signs in, fetches or brings its record in, the page is busy with it, and once it failed where Try again can help, it
  * went wrong.
  */
-export const podLoader = (api: PodApi) =>
-  screen(async ({ params, request }: LoaderFunctionArgs) => {
+export const podLoader = (api: PodApi, store = false) =>
+  screen<PodRead>(async ({ params, request }: LoaderFunctionArgs) => {
     const pod = params.pod ?? "";
     const { pods } = await api.pods();
     if (!pods.some(({ name }) => name === pod))
       throw new Refusal(`This app keeps no pod named ${pod}.`);
+    if (store) return storedPod(api, pod, pods, request);
     const [answered, { asOf }, connection] = await Promise.all([
       api.answers({ pod }),
       api.hospitals({}),
@@ -830,14 +834,82 @@ function useAdopted(pod: string, adopting: boolean): void {
   }, [api, pod, adopting, revalidate]);
 }
 
+/** The pod as a host with a store reads it: the store's calls, the connection, and no answers. */
+async function storedPod(
+  api: PodApi,
+  pod: string,
+  pods: readonly { name: string; title: string }[],
+  request: Request,
+) {
+  const [stored, { asOf }, connection] = await Promise.all([
+    storedOf(api, pod),
+    api.hospitals({}),
+    connectionAt(api, pod, new URL(request.url).searchParams.get("connection")),
+  ]);
+  const titles = new Map(pods.map(({ name, title }) => [name, title]));
+  return {
+    value: {
+      shown: {
+        pod,
+        answers: {},
+        changes: [],
+        ...(asOf !== undefined && { asOf }),
+        ...(connection?.broughtIn
+          ? { from: connection.row.name }
+          : connection !== undefined && { connection }),
+      },
+      named: { about: new Map() },
+      stored,
+    } satisfies PodRead,
+    title: personName(pod, titles),
+    ...(connection !== undefined &&
+      !connection.broughtIn &&
+      !connection.settled && {
+        busy: connection.step === "bringing in" ? BRINGING : "Signing in…",
+      }),
+    ...(connection?.retry === true && {
+      failed: `the connection failed: ${connection.failed ?? connection.step}`,
+    }),
+  };
+}
+
 /** The pod the address names, drawn from its answers, then filled in once the tables can say what they say of them. */
 export function PodScreen() {
-  const { shown, named } = useRead<PodRead>();
+  const { shown, named, stored } = useRead<PodRead>();
   const { titles, people, held } = useApp();
+  const address = useAddress();
   const said = useLate(named);
   const tables = useLate(held);
   const connection = useFollowed(shown.pod, shown.connection);
   useAdopted(shown.pod, shown.adopting === true);
+  if (stored !== undefined) {
+    const records = stored.kinds.reduce((sum, { records }) => sum + records, 0);
+    return (
+      <>
+        <h1>{personName(shown.pod, titles)}</h1>
+        {shown.from !== undefined && (
+          <p className={note}>
+            Brought in the record from {hospitalName(shown.from)}.
+          </p>
+        )}
+        <StoredPod pod={shown.pod} stored={stored} />
+        <BringIn
+          empty={records === 0}
+          person={people.find((each) => slug(each.name) === shown.pod)}
+          asOf={shown.asOf}
+          findHospital={address.hospitals(shown.pod)}
+        />
+        {connection !== undefined && (
+          <Connection
+            key={connection.n}
+            pod={shown.pod}
+            titles={titles}
+            connection={connection}
+          />
+        )}
+      </>
+    );
+  }
   return (
     <PodPage
       shown={{
