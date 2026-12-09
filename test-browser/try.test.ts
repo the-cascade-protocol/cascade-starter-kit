@@ -1765,15 +1765,31 @@ describe("Naming records by the reference tables · try/tables/", () => {
       const mlh1 = (await texts(page, "table.agreement tbody tr")).filter(
         (row) => row.includes("p.Ala681Val"),
       );
+      // Martin's M2: the 2022 report's classification differs from ClinVar's and the 2024 report's agrees, each an
+      // entry of its own about the one MLH1 variant.
       await t.test(
-        "lists his MLH1 report against ClinVar once, named by ClinVar",
+        "lists each of his two MLH1 reports against ClinVar, named by ClinVar",
         async () => {
-          assert.equal(mlh1.length, 1, `${mlh1.join("; ")} in ${pageText}`);
+          assert.equal(mlh1.length, 2, `${mlh1.join("; ")} in ${pageText}`);
         },
       );
-      await t.test("says the MLH1 report differs from ClinVar", async () => {
-        assert.match(mlh1[0] ?? "", /differs/);
-      });
+      await t.test(
+        "says one MLH1 report differs from ClinVar and the other agrees",
+        async () => {
+          assert.deepEqual(
+            mlh1
+              .map((row) =>
+                /differs/.test(row)
+                  ? "differs"
+                  : /agrees/.test(row)
+                    ? "agrees"
+                    : row,
+              )
+              .sort(),
+            ["agrees", "differs"],
+          );
+        },
+      );
 
       // Each screen timed in a new page of the warm context, then reloaded, as a person opens and comes back to it.
       const timed = async (
