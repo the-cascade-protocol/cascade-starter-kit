@@ -41,7 +41,10 @@ export interface PodApi extends WritesApi, HospitalsApi {
     encrypt?: boolean;
   }): Promise<{ pod: string; waiting?: boolean }>;
   setWorldDate(input: { date: string }): Promise<{ asOf?: string }>;
-  /** The store's calls (#1124), read as `KindCount`, `EntryListed` and `EntryShown` say. */
+  /**
+   * The store's calls (#1124), read as `KindCount`, `EntryListed`, `EntryShown`, `RecordShown`, `ReviewListed` and
+   * `ImportListed` say: the runtime types their answers as `unknown`.
+   */
   counts(input: { pod: string }): Promise<unknown>;
   entries(input: {
     pod: string;
@@ -54,12 +57,20 @@ export interface PodApi extends WritesApi, HospitalsApi {
     cursor?: string;
   }): Promise<unknown>;
   entry(input: { pod: string; entry: string }): Promise<unknown>;
+  /** A record with its revisions when `history`, read as `RecordShown` says. */
+  record(input: {
+    pod: string;
+    record: string;
+    history?: boolean;
+  }): Promise<unknown>;
   review(input: { pod: string }): Promise<unknown>;
   imports(input: {
     pod: string;
     limit?: number;
     cursor?: string;
   }): Promise<unknown>;
+  /** One import or entry session with the records it wrote, read as `ImportShown` says. */
+  import(input: { pod: string; import: string }): Promise<unknown>;
   /** What the pod's current tables say of each code. */
   codes(input: {
     pod: string;
@@ -100,8 +111,17 @@ export interface AgreementRow {
 export interface LabChangeListed {
   readonly key: string;
   readonly kind: "after start" | "after stop";
-  readonly medication: { readonly name: string; readonly date: string };
-  readonly test: { readonly code: string; readonly name?: string };
+  readonly medication: {
+    readonly name: string;
+    /** Its RxNorm code's notation, when it has one. */
+    readonly notation?: string;
+    readonly date: string;
+  };
+  readonly test: {
+    readonly code: string;
+    readonly notation?: string;
+    readonly name?: string;
+  };
   readonly unit: string;
   readonly direction: "up" | "down" | "not enough results";
   readonly before: { readonly count: number; readonly mean: number };
@@ -120,10 +140,45 @@ export interface ImportListed {
   readonly id: string;
   readonly kind: "import" | "entry";
   readonly started: string | null;
+  /** What the import was labelled, as the download or connection it came from. */
+  readonly label: string | null;
   readonly adapter: string | null;
   readonly documents: readonly string[];
   readonly added: number;
   readonly changed: number;
+}
+
+/** One import with the records it wrote, each added or changed. */
+export interface ImportShown extends ImportListed {
+  readonly records: readonly {
+    readonly record: string;
+    readonly kind: string;
+    readonly revision: string;
+    readonly arrived: "added" | "changed";
+  }[];
+}
+
+/** One record with its revisions, in the order the pod wrote them, and the judgments that name it. */
+export interface RecordShown {
+  readonly id: string;
+  readonly kind: string;
+  /** The entry it is in; null for a kind that has no entries. */
+  readonly entry: string | null;
+  readonly current: {
+    readonly revision: string;
+    readonly version: string;
+  } | null;
+  readonly revisions?: readonly {
+    readonly id: string;
+    readonly written: string | null;
+    readonly documents: readonly string[];
+  }[];
+  readonly judgments: readonly {
+    readonly id: string;
+    readonly verdict: string | null;
+    readonly at: string | null;
+    readonly stands: boolean;
+  }[];
 }
 
 /** How much a pod holds of one kind, as the store counts it (#1124). */

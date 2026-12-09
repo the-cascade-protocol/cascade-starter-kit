@@ -26,7 +26,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useMatches, useNavigate } from "react-router";
 import { type PageToolInput } from "cascade-runtime/app";
 import { firstQuestion, suggestedQuestions } from "../../said.ts";
 import { routed, useAddress } from "../address.tsx";
@@ -478,6 +478,7 @@ function Thread({
  */
 function usePodChat(pod: string) {
   const { api } = useHost();
+  const shown = useShownKinds(pod);
   const [sealed, setSealed] = useState<{ pod: string; sealed: boolean }>();
   const [offered, setOffered] = useState<{ pod: string; said: string[] }>();
   useEffect(() => {
@@ -491,9 +492,13 @@ function usePodChat(pod: string) {
       if (!live) return;
       setSealed({ pod, sealed: encrypted });
       if (locked !== undefined) return;
-      const { kinds } = (await api.counts({ pod })) as {
-        kinds: { kind: string; entries: number }[];
-      };
+      const kinds =
+        shown ??
+        (
+          (await api.counts({ pod })) as {
+            kinds: { kind: string; entries: number }[];
+          }
+        ).kinds;
       if (live) setOffered({ pod, said: suggestedQuestions(kinds) });
     })().catch(() => {
       if (live)
@@ -502,11 +507,33 @@ function usePodChat(pod: string) {
     return () => {
       live = false;
     };
-  }, [api, pod]);
+  }, [api, pod, shown]);
   return {
     sealed: sealed?.pod === pod ? sealed.sealed : undefined,
     suggestions: offered?.pod === pod ? offered.said : [],
   };
+}
+
+/** The kinds the pod's own page already read for `pod`, when it is the screen shown, so the window does not read them again. */
+function useShownKinds(
+  pod: string,
+): readonly { kind: string; entries: number }[] | undefined {
+  const matches = useMatches();
+  for (const match of matches) {
+    const value = (
+      match.loaderData as
+        | {
+            value?: {
+              pod?: string;
+              stored?: { kinds?: { kind: string; entries: number }[] };
+            };
+          }
+        | undefined
+    )?.value;
+    if (value?.pod === pod && value.stored?.kinds !== undefined)
+      return value.stored.kinds;
+  }
+  return undefined;
 }
 
 /** The window of a host whose chat names a model: the bar, the open chat, Recent chats; the strip's behaviour, kept. */

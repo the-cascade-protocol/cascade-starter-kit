@@ -5,18 +5,64 @@ import { linksOf, screens, textOf } from "./render.js";
 // A pod's page on a host that keeps a store (the-cascade-protocol/cascade-runtime-js#1124): the store's counts, review
 // and imports as rows, names the store's own.
 
-const drawn = await screens<{ storedPod(props: object): string }>(`
+const drawn = await screens<{
+  storedPod(props: object, held?: object[]): string;
+  kindsScreen(value: object, held?: object[]): string;
+}>(`
 import { renderToStaticMarkup } from "react-dom/server";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { HostProvider } from "./api.tsx";
-import { StoredPod } from "./kinds.tsx";
+import { KindsScreen, StoredPod } from "./kinds.tsx";
 
-const host = { api: {}, about: {}, samples: [], store: true };
-export const storedPod = (props) =>
+const host = { api: {}, about: {}, samples: [] };
+export const storedPod = (props, held = []) =>
   renderToStaticMarkup(
     <HostProvider value={host}>
       <RouterProvider
-        router={createMemoryRouter([{ path: "*", element: <StoredPod {...props} /> }])}
+        router={createMemoryRouter(
+          [
+            {
+              id: "root",
+              path: "/",
+              loader: () => null,
+              element: <Outlet />,
+              children: [{ path: "*", element: <StoredPod {...props} /> }],
+            },
+          ],
+          {
+            initialEntries: ["/pod"],
+            hydrationData: { loaderData: { root: { pods: [], people: [], held: { held } } } },
+          },
+        )}
+      />
+    </HostProvider>,
+  );
+export const kindsScreen = (value, held = []) =>
+  renderToStaticMarkup(
+    <HostProvider value={host}>
+      <RouterProvider
+        router={createMemoryRouter(
+          [
+            {
+              id: "root",
+              path: "/",
+              loader: () => null,
+              element: <Outlet />,
+              children: [
+                { id: "kinds", path: "*", loader: () => null, element: <KindsScreen /> },
+              ],
+            },
+          ],
+          {
+            initialEntries: ["/pods/x/kinds"],
+            hydrationData: {
+              loaderData: {
+                root: { pods: [], people: [], held: { held } },
+                kinds: { value },
+              },
+            },
+          },
+        )}
       />
     </HostProvider>,
   );
@@ -39,6 +85,7 @@ const stored = {
       id: "urn:cascade:import:1",
       kind: "import",
       started: "2025-03-29T18:45:04Z",
+      label: "Harbourline download",
       adapter: "FHIR R4",
       documents: ["documents/one.json"],
       added: 3,
@@ -49,7 +96,11 @@ const stored = {
     {
       key: "stop:1:2",
       kind: "after stop",
-      medication: { name: "metformin 500 MG Oral Tablet", date: "2024-04-15" },
+      medication: {
+        name: "metformin 500 MG Oral Tablet",
+        notation: "861007",
+        date: "2024-04-15",
+      },
       test: { code: "http://loinc.org/rdf/4548-4", name: "Hemoglobin A1c" },
       unit: "%",
       direction: "up",
@@ -65,7 +116,13 @@ const stored = {
       verdict: "differs",
     },
   ],
-  said: [{ code: "https://identifiers.org/clinvar:1", name: "NM_1(G):c.1A>T" }],
+  said: [
+    {
+      code: "https://identifiers.org/clinvar:1",
+      name: "NM_1(G):c.1A>T",
+      nameFrom: "urn:x:clinvar:2025-01",
+    },
+  ],
   failed: [],
 };
 
@@ -82,13 +139,59 @@ describe("A pod's page from its store · StoredPod", () => {
     );
   });
 
-  it("lists what waits on review and the imports, as the store gives them", () => {
+  it("lists what waits on review, each with links to the records it names, and the imports, as the store gives them", () => {
     const text = textOf(markup);
     assert.match(text, /To review/);
     assert.match(text, /possibly-same-medication/);
-    assert.match(text, /urn:cascade:finding:1/);
     assert.match(text, /Imports/);
+    assert.match(text, /Harbourline download/);
     assert.match(text, /FHIR R4/);
+    assert.deepEqual(
+      linksOf(markup)
+        .filter(({ href }) => href?.includes("record="))
+        .map(({ text, href }) => [text, href]),
+      [
+        ["record 1", "/pods/alex-rivera/kinds?record=urn%3Aa"],
+        ["record 2", "/pods/alex-rivera/kinds?record=urn%3Ab"],
+      ],
+    );
+    assert.ok(
+      linksOf(markup).some(
+        ({ text, href }) =>
+          text?.startsWith("Harbourline download") &&
+          href === "/pods/alex-rivera/kinds?import=urn%3Acascade%3Aimport%3A1",
+      ),
+      "the import does not link its own page",
+    );
+  });
+
+  it("shows no IRI", () => {
+    assert.doesNotMatch(textOf(markup), /urn:|ni:|https?:\/\//);
+  });
+
+  it("links each lab change to its test's trend beside the medication, by their codes", () => {
+    assert.ok(
+      linksOf(markup).some(
+        ({ text, href }) =>
+          text === "Hemoglobin A1c" &&
+          href === "/pods/alex-rivera/trend?test=4548-4&medication=861007",
+      ),
+      JSON.stringify(linksOf(markup)),
+    );
+  });
+
+  it("credits the series that named a ClinVar row, once the tables held are read", () => {
+    const series = {
+      iri: "urn:x:clinvar",
+      label: "ClinVar",
+      credit: "Names from ClinVar, NCBI.",
+      current: { iri: "urn:x:clinvar:2025-01" },
+      versions: [{ iri: "urn:x:clinvar:2025-01" }],
+    };
+    assert.match(
+      textOf(drawn.storedPod({ pod: "alex-rivera", stored }, [series])),
+      /Names from ClinVar, NCBI\./,
+    );
   });
 
   it("lists each lab change: its test, medication, when, direction and means", () => {
@@ -136,5 +239,109 @@ describe("A pod's page from its store · StoredPod", () => {
     );
     assert.doesNotMatch(text, /To review/);
     assert.doesNotMatch(text, /Imports/);
+  });
+});
+
+describe("An entry's page from its store · KindsScreen", () => {
+  const loinc = {
+    iri: "urn:x:loinc",
+    label: "LOINC",
+    credit: "This material contains content from LOINC.",
+    current: { iri: "urn:x:loinc:2.80" },
+    versions: [{ iri: "urn:x:loinc:2.80" }],
+  };
+  const value = {
+    pod: "priya-natarajan",
+    entry: {
+      id: "urn:cascade:entry:k",
+      kind: "lab-result",
+      name: "K",
+      status: "final",
+      criticality: null,
+      date: "2025-03-01",
+      sources: 2,
+      codes: ["http://loinc.org/rdf/2823-3"],
+      members: [
+        {
+          record: "urn:cascade:record:1",
+          lead: true,
+          name: "Potassium",
+          status: "final",
+          version: "urn:v:1",
+          documents: ["ni:///sha-256;one"],
+        },
+      ],
+    },
+    imports: [
+      {
+        id: "urn:cascade:import:1",
+        kind: "import",
+        started: "2025-03-29T18:45:04Z",
+        label: "Harbourline download",
+        adapter: "C-CDA",
+        documents: ["ni:///sha-256;one"],
+        added: 3,
+        changed: 0,
+      },
+    ],
+    said: [
+      {
+        code: "http://loinc.org/rdf/2823-3",
+        name: "Potassium [Moles/volume] in Serum or Plasma",
+        nameFrom: "urn:x:loinc:2.80",
+      },
+    ],
+  };
+  const markup = drawn.kindsScreen(value, [loinc]);
+
+  it("is headed by the name the tables give the entry's code", () => {
+    assert.match(
+      markup,
+      /<h1>Potassium \[Moles\/volume\] in Serum or Plasma<\/h1>/,
+    );
+  });
+
+  it("names each record and the import its document came from, linking each, and shows no IRI", () => {
+    const links = linksOf(markup).map(({ text, href }) => [text, href]);
+    assert.ok(
+      links.some(
+        ([text, href]) =>
+          text === "Potassium" &&
+          href ===
+            "/pods/priya-natarajan/kinds?record=urn%3Acascade%3Arecord%3A1",
+      ),
+      JSON.stringify(links),
+    );
+    assert.ok(
+      links.some(
+        ([text, href]) =>
+          text === "Harbourline download, 2025-03-29T18:45:04Z" &&
+          href ===
+            "/pods/priya-natarajan/kinds?import=urn%3Acascade%3Aimport%3A1",
+      ),
+      JSON.stringify(links),
+    );
+    assert.doesNotMatch(textOf(markup), /urn:|ni:|https?:\/\//);
+  });
+
+  it("links a lab result's test to its trend", () => {
+    assert.ok(
+      linksOf(markup).some(
+        ({ href }) => href === "/pods/priya-natarajan/trend?test=2823-3",
+      ),
+    );
+  });
+
+  it("credits the series that named it", () => {
+    assert.match(textOf(markup), /This material contains content from LOINC\./);
+  });
+
+  it("says why the tables could not name it", () => {
+    const text = textOf(
+      drawn.kindsScreen({ ...value, said: [], failed: "codes: no tables" }),
+    );
+    assert.match(text, /Not read/);
+    assert.match(text, /codes: no tables/);
+    assert.match(text, /K/);
   });
 });

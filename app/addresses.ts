@@ -33,10 +33,19 @@ export function addresses(base = "/") {
       `${pod(name)}trend${query({ test, medication })}`,
     classes: (name: string, picked?: string) =>
       `${pod(name)}classes${query({ class: picked })}`,
-    /** The store's lists (#1124): the kinds the pod holds, one kind's entries, or one entry with its records. */
+    /**
+     * The store's lists (#1124): the kinds the pod holds, one kind's entries, one entry with its records, one record with
+     * its revisions, or one import with the records it wrote.
+     */
     kinds: (
       name: string,
-      asked: { kind?: string; cursor?: string; entry?: string } = {},
+      asked: {
+        kind?: string;
+        cursor?: string;
+        entry?: string;
+        record?: string;
+        import?: string;
+      } = {},
     ) => `${pod(name)}kinds${query({ ...asked })}`,
     panel: (name: string, panel: string) =>
       `${pod(name)}panel${query({ panel })}`,
