@@ -2,66 +2,59 @@
 // and what only the host knows. A screen never knows which host it runs on.
 import { createContext, useContext, type ComponentType } from "react";
 import {
-  type Checked,
   type Failure,
   type Input,
+  type Operation,
   type Output,
   type Person,
-  type Series,
 } from "cascade-runtime/app";
-import type { TableRead } from "./tables.tsx";
 
 /** A pod there is, by name, with the name it was made under. */
-export interface PodListed {
-  readonly name: string;
-  readonly title: string;
-}
+export type PodListed = Output<"pods">["pods"][number];
 
-/** What the tables say of a pod's codes and variants, as PodApi sends it: each `Map` as its pairs. */
-export type SaidSent = Record<string, unknown>;
+/** An operation of PodApi, typed as the runtime types it; one that needs nothing may be sent nothing. */
+type Operated<K extends Operation> = K extends
+  "pods" | "held" | "checkTables" | "lock" | "deleteAll" | "resetAll"
+  ? (input?: Input<K>) => Promise<Output<K>>
+  : (input: Input<K>) => Promise<Output<K>>;
 
-/** The operations the screens call so far; the rest come with the screens that call them. */
-export interface PodApi extends WritesApi, HospitalsApi {
-  pods(input?: object): Promise<{ pods: PodListed[] }>;
-  held(input?: object): Promise<{ held: Series[]; failed?: boolean }>;
-  pod(input: { pod: string }): Promise<{
-    name: string;
-    title: string;
-    encrypted: boolean;
-    locked?: string;
-  }>;
-  trend(input: {
-    pod: string;
-    test?: string;
-    medication?: string;
-    named?: boolean;
-  }): Promise<SaidSent>;
-  classes(input: { pod: string }): Promise<SaidSent>;
-  panel(input: { pod: string; panel?: string }): Promise<SaidSent>;
-  makePod(input: {
-    person: string;
-    encrypt?: boolean;
-  }): Promise<{ pod: string; waiting?: boolean }>;
-  setWorldDate(input: { date: string }): Promise<{ asOf?: string }>;
-  /** The store's calls (#1124), typed as the runtime types them. */
-  counts(input: Input<"counts">): Promise<Output<"counts">>;
-  entries(input: Input<"entries">): Promise<Output<"entries">>;
-  entry(input: Input<"entry">): Promise<Output<"entry">>;
-  record(input: Input<"record">): Promise<Output<"record">>;
-  review(input: Input<"review">): Promise<Output<"review">>;
-  imports(input: Input<"imports">): Promise<Output<"imports">>;
-  import(input: Input<"import">): Promise<Output<"import">>;
-  /** What the pod's current tables say of each code. */
-  codes(input: Input<"codes">): Promise<Output<"codes">>;
-  /** How each report that states an ACMG classification stands to the ClinVar row its variant finds. */
-  agreement(input: Input<"agreement">): Promise<Output<"agreement">>;
-  /** A change tool's answer: `find_changes` gives the pod's lab changes. */
-  tool(input: {
-    pod: string;
-    tool: string;
-    input?: Record<string, unknown>;
-  }): Promise<{ value: unknown }>;
-}
+/** The operations the screens call: the store's (#1124), the hospitals', the tables', the writes and the File menu's. */
+export type PodApi = {
+  readonly [
+    K in
+      | "pods"
+      | "held"
+      | "pod"
+      | "trend"
+      | "classes"
+      | "panel"
+      | "makePod"
+      | "setWorldDate"
+      | "counts"
+      | "entries"
+      | "entry"
+      | "record"
+      | "review"
+      | "imports"
+      | "import"
+      | "codes"
+      | "agreement"
+      | "tool"
+      | "hospitals"
+      | "connect"
+      | "connection"
+      | "bring"
+      | "table"
+      | "checkTables"
+      | "waiting"
+      | "waitingWords"
+      | "confirmWords"
+      | "unlock"
+      | "lock"
+      | "deleteAll"
+      | "resetAll"
+  ]: Operated<K>;
+};
 
 /** What the current tables say of a code: its name, and whether it is retired, each with the version that says it. */
 export type CodeSaid = Output<"codes">["codes"][number];
@@ -74,27 +67,6 @@ export interface AgreementRow {
   readonly verdict: string;
 }
 
-/** A lab change `find_changes` finds: a test's results before and after a medication started or stopped. */
-export interface LabChangeListed {
-  readonly key: string;
-  readonly kind: "after start" | "after stop";
-  readonly medication: {
-    readonly name: string;
-    /** Its RxNorm code's notation, when it has one. */
-    readonly notation?: string;
-    readonly date: string;
-  };
-  readonly test: {
-    readonly code: string;
-    readonly notation?: string;
-    readonly name?: string;
-  };
-  readonly unit: string;
-  readonly direction: "up" | "down" | "not enough results";
-  readonly before: { readonly count: number; readonly mean: number };
-  readonly after: { readonly count: number; readonly mean: number };
-}
-
 /** The store's rows (#1124), as the runtime types them. */
 export type ReviewListed = Output<"review">["items"][number];
 export type ImportListed = Output<"imports">["items"][number];
@@ -105,94 +77,21 @@ export type EntryListed = Output<"entries">["items"][number];
 export type EntryShown = Output<"entry">;
 
 /** A hospital of the directory, as PodApi's `hospitals` lists it. */
-export interface Hospital {
-  readonly name: string;
-  readonly vendor: string;
-  readonly fhirBase: string;
-  readonly places?: readonly string[];
-}
+export type Hospital = Output<"hospitals">["rows"][number];
 
-/** Where a connection to a hospital has got to, as PodApi's `connection` says it. */
-export interface ConnectionNow {
-  readonly n: number;
-  readonly row: Hospital;
-  /** `signing in`, `pulling`, `pulled`, `bringing in` or `failed`. */
-  readonly step: string;
-  readonly settled: boolean;
-  readonly requests: number;
-  /** The world's date the pull was made under. */
-  readonly asOf?: string;
-  readonly bringing?: { part: string; done?: number; of?: number };
-  /** The developer's sentence of why it stopped, and its `ConnectionFailure` kind when it has one. */
-  readonly failed?: string;
-  readonly failure?: string;
-  readonly retry?: boolean;
-  readonly sources?: readonly {
-    records: Readonly<Record<string, number>>;
-    holdsSubjectsRecords: boolean;
-  }[];
-  readonly pulled?: {
-    readonly denied: readonly { type: string; category?: string }[];
-    readonly missing: readonly string[];
-  };
-  readonly patient?: string;
-  readonly patientNames?: readonly { name?: string; family?: string }[];
-  /** Whether the pod keeps a name, which bringing the record in leaves; a pod with none is named for the record's person. */
-  readonly titled?: boolean;
-  /** Why the pod holds no record of the connect, when it does not. */
-  readonly notRecorded?: string;
-  readonly broughtIn?: boolean;
-}
+type Connection = Output<"connection">;
+type Every<U> = (U extends unknown ? (each: U) => void : never) extends (
+  all: infer All,
+) => void
+  ? All
+  : never;
 
-/** The operations of the hospitals and a connection's box. */
-export interface HospitalsApi {
-  hospitals(input: { q?: string }): Promise<{
-    rows: Hospital[];
-    asOf?: string;
-  }>;
-  connect(input: {
-    pod: string;
-    fhirBase: string;
-  }): Promise<{ connection: number; authorize?: string }>;
-  connection(input: {
-    pod: string;
-    connection: number;
-    wait?: true | "change";
-  }): Promise<ConnectionNow>;
-  bring(input: { pod: string; connection: number }): Promise<{ step: string }>;
-}
-
-/** The operations of the tables screens, the new-pod box, the six words, the unlock screen and the File menu. */
-export interface WritesApi {
-  table(input: {
-    id?: string;
-    q?: string;
-    page?: number;
-    code?: string;
-  }): Promise<TableRead>;
-  checkTables(input?: object): Promise<{
-    checked: Checked[];
-    held: Series[];
-  }>;
-  waiting(input: { pod: string }): Promise<{ pod: string; person: string }>;
-  waitingWords(input: {
-    pod: string;
-  }): Promise<{ pod: string; person: string; words: string }>;
-  confirmWords(input: {
-    pod: string;
-    word2: string;
-    word5: string;
-    password: string;
-    username: string;
-  }): Promise<{ pod: string; made: boolean }>;
-  unlock(input: {
-    pod: string;
-    secret: string;
-  }): Promise<{ pod: string; opened: boolean }>;
-  lock(input?: object): Promise<{ locked: string[] }>;
-  deleteAll(input?: object): Promise<{ deleted: string[] }>;
-  resetAll(input?: object): Promise<{ pods: string[] }>;
-}
+/**
+ * Where a connection to a hospital has got to, as PodApi's `connection` says it: the fields each of its answers has,
+ * and those only some have (why it failed, what it pulled), each when given.
+ */
+export type ConnectionNow = Pick<Connection, keyof Connection> &
+  Partial<Every<Connection>>;
 
 /** What the About box says: the app, its version, the cascade-runtime it runs, where its code is and the hub it leads back to. */
 export interface About {

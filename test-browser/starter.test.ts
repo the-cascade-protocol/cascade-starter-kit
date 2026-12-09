@@ -21,7 +21,7 @@ import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import {
-  ANSWERS_KEPT,
+  KEPT_BESIDE,
   called,
   inPlace,
   inputOf,
@@ -425,9 +425,9 @@ const openOnLongAnswer = async (width: number, height: number) => {
   const page = await newPage({ viewport: { width, height } });
   await answering(page, saying("A long answer. ".repeat(400)));
   await page.goto(`${modelled.origin}/pods/ines-calloway/`);
-  const label = "A long label about one finding of the pod. ".repeat(6);
+  const label = "A long label about one trend of the pod. ".repeat(6);
   await page.getByLabel("Ask a question").waitFor();
-  await (await askAbout(page, { kind: "finding", key: "x" }, label)).click();
+  await (await askAbout(page, { kind: "trend", test: "x" }, label)).click();
   await page
     .locator(".chat-log .model", { hasText: "A long answer" })
     .waitFor();
@@ -691,8 +691,8 @@ describe("Chatting with a model about a pod · add-ons/chat", () => {
             links.map((link) => link.getAttribute("href")),
           ),
         [
-          "/pods/ines-calloway/entries/lab-1",
-          "/pods/ines-calloway/entries/lab-2",
+          "/pods/ines-calloway/kinds?entry=lab-1",
+          "/pods/ines-calloway/kinds?entry=lab-2",
         ],
       );
     });
@@ -709,24 +709,28 @@ describe("Chatting with a model about a pod · add-ons/chat", () => {
     await page.close();
   });
 
-  test("when a person clicks Ask about this on an entry", async (t) => {
+  test("when a person clicks Ask about this on a trend", async (t) => {
     const page = await newPage();
     await answering(page, saying("Here it is."));
     await page.goto(`${modelled.origin}/pods/ines-calloway/`);
     await page.getByLabel("Ask a question").waitFor();
-    const lisinopril = await askAbout(
+    const ldl = await askAbout(
       page,
-      { kind: "entry", id: "x" },
-      "Lisinopril",
+      { kind: "trend", test: "18262-6", medication: "617310" },
+      "LDL",
     );
     const sent = page.waitForRequest(isPost);
-    await lisinopril.click();
+    await ldl.click();
     const body = (await sent).postDataJSON();
-    await t.test("sends the entry as the chat's context", async () => {
-      assert.deepEqual(body.context, { kind: "entry", id: "x" });
+    await t.test("sends the trend as the chat's context", async () => {
+      assert.deepEqual(body.context, {
+        kind: "trend",
+        test: "18262-6",
+        medication: "617310",
+      });
     });
     await t.test(
-      'asks "What is this, and where did it come from?" as the person\'s question',
+      'asks "What does this trend show?" as the person\'s question',
       async () => {
         assert.deepEqual(
           body.messages.map(
@@ -741,7 +745,7 @@ describe("Chatting with a model about a pod · add-ons/chat", () => {
               parts: [
                 {
                   type: "text",
-                  text: "What is this, and where did it come from?",
+                  text: "What does this trend show?",
                 },
               ],
             },
@@ -750,11 +754,11 @@ describe("Chatting with a model about a pod · add-ons/chat", () => {
       },
     );
     await t.test(
-      'shows "About:" and the entry\'s name above the chat',
+      'shows "About:" and the trend\'s name above the chat',
       async () => {
         assert.equal(
           await page.locator(".chat-about").textContent(),
-          "About: Lisinopril",
+          "About: LDL",
         );
       },
     );
@@ -765,7 +769,7 @@ describe("Chatting with a model about a pod · add-ons/chat", () => {
     await t.test("draws the model's answer under the question", async () => {
       assert.equal(
         await page.locator(".chat-log .you").textContent(),
-        "What is this, and where did it come from?",
+        "What does this trend show?",
       );
       assert.match(
         (await page.locator(".chat-log .model").textContent()) ?? "",
@@ -780,7 +784,12 @@ describe("Chatting with a model about a pod · add-ons/chat", () => {
     await answering(page, saying("Here it is."));
     await page.goto(`${modelled.origin}/pods/ines-calloway/`);
     await page.getByLabel("Ask a question").waitFor();
-    const aspirin = await askAbout(page, { kind: "entry", id: "y" }, "Aspirin");
+    const aspirin = await askAbout(
+      page,
+      { kind: "trend", test: "y" },
+      "Aspirin",
+    );
+
     let requests = 0;
     page.on("request", (request) => {
       if (isPost(request)) requests += 1;
@@ -1561,7 +1570,7 @@ describe("Encrypting a pod with six words · Encrypt this pod with six words", (
             assert.deepEqual(
               pathsThatShow(
                 files,
-                sealedFolder === answersFolder ? ANSWERS_KEPT : KEPT_PLAIN,
+                sealedFolder === answersFolder ? KEPT_BESIDE : KEPT_PLAIN,
               ),
               [],
               `${sealedFolder} names a file by what it holds`,

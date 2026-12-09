@@ -944,6 +944,27 @@ const server = await (async () => {
       (await linked(page, "import")).length > 0,
       "penicillin's entry names no import its records came from",
     );
+    const [record] = await linked(page, "record");
+    await opened(
+      page,
+      server,
+      `/pods/alex-rivera/kinds?record=${encodeURIComponent(record)}`,
+    );
+    assert.match(
+      await heading(page),
+      /record$/,
+      "a record of penicillin's entry does not show its own page",
+    );
+    assert.match(
+      await readable(page),
+      /\brevisions?\b/,
+      "a record of penicillin's entry does not show its revisions",
+    );
+    assert.ok(
+      (await linked(page, "entry")).includes(penicillin.id),
+
+      "a record of penicillin's entry does not link back to its entry",
+    );
     await page.close();
   });
   return server;

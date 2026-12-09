@@ -88,12 +88,6 @@ export function plotOf({
   };
 }
 
-export const SMALL: Size = {
-  width: 240,
-  height: 84,
-  margin: { top: 8, right: 8, bottom: 8, left: 8 },
-  radius: 3,
-};
 export const LARGE: Size = {
   width: 640,
   height: 280,
@@ -110,7 +104,6 @@ export const spread = (count: number, from: number, to: number) =>
 
 /** The id of the new-pod box's checkbox, and the name of the field it adds to whichever form makes the pod. */
 export const ENCRYPT_BOX = "encrypt-pod";
-export const ENCRYPT_FIELD = "encrypt";
 
 /** A hospital's name as a person says it: `Cascade North Demo Hospital` is `Cascade North`. */
 export const hospitalName = (name: string) =>
@@ -139,27 +132,18 @@ export function didNote(
   return undefined;
 }
 
-/** The question a click on an "Ask about this" button for `context` sends at once; undefined for a kind it does not know. */
-export function firstQuestion(
-  context: { readonly kind?: string } | undefined,
-): string | undefined {
-  const questions: Readonly<Record<string, string>> = {
-    finding: "What does this change show?",
-    trend: "What does this trend show?",
-    entry: "What is this, and where did it come from?",
-  };
-  return Object.hasOwn(questions, context?.kind as PropertyKey)
-    ? questions[context!.kind!]
-    : undefined;
-}
+/** The question a click on an "Ask about this" button, which only a trend has, sends at once. */
+export const ASK_QUESTION = "What does this trend show?";
 
 /**
  * The questions an empty chat offers, as texts, in a fixed order, each only when the pod holds what answers it: "Find
- * anything interesting in this pod" when it holds any entry, "What are my active medications?" and "Which medications
- * have I stopped?" when it holds medications. `kinds` is what the store counts of each kind (#1124).
+ * anything interesting in this pod" when it holds any entry, "What are my active medications?" when it holds
+ * medications, and "Which medications have I stopped?" when `stopped`, the store holding a medication of status
+ * `stopped`. `kinds` is what the store counts of each kind (#1124).
  */
 export function suggestedQuestions(
   kinds: readonly { readonly kind: string; readonly entries: number }[],
+  stopped: boolean,
 ): string[] {
   const has = (kind?: string) =>
     kinds.some(
@@ -167,8 +151,7 @@ export function suggestedQuestions(
     );
   return [
     ...(has() ? ["Find anything interesting in this pod"] : []),
-    ...(has("medication")
-      ? ["What are my active medications?", "Which medications have I stopped?"]
-      : []),
+    ...(has("medication") ? ["What are my active medications?"] : []),
+    ...(stopped ? ["Which medications have I stopped?"] : []),
   ];
 }

@@ -14,7 +14,7 @@ import { pulled } from "./hospitals.js";
 
 const app = await import(new URL("../../app/said.ts", import.meta.url).href);
 
-/** What the tests read of the app's words: `cascade-runtime/app`'s, and the app's own (`didNote`, `firstQuestion`, ...). */
+/** What the tests read of the app's words: `cascade-runtime/app`'s, and the app's own (`didNote`, `suggestedQuestions`, ...). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const said: Record<string, any> = { ...runtime, ...app };
 

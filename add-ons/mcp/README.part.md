@@ -31,6 +31,13 @@ an encrypted pod. It offers:
 - `counts`, `review`, `list_imports`, `get_import` and `subject`: each kind's
   records and entries, what waits on the person, the imports, and whom the pod
   is about.
+- `left_out`: the records left out, each with the reason and the judgment or
+  patient profile that reason rests on.
+
+- `list_activity`: every act that changed the pod, oldest first, a page at a
+  time: imports, entry sessions, connects, matcher runs, judgments and notes,
+  each with when, who said it and how many records it touched.
+
 - `reference_table_checks`: what the pod's records and the app's reference
   tables say together: each variant report that differs from ClinVar today and
   each pair of active medications whose codes share an ingredient, each row
