@@ -80,18 +80,18 @@ function saidOf(finding: Finding, about: Map<string, unknown>) {
 async function namesOf(
   api: PodApi,
   input: object,
-  found: readonly {
-    medication: { code?: string };
-    test: { code: string };
-  }[],
+  found: readonly object[],
 ): Promise<Map<string, unknown>> {
-  const codes = found.flatMap(({ medication, test }) =>
+  const codes = (
+    found as readonly {
+      medication: { code?: string };
+      test: { code: string };
+    }[]
+  ).flatMap(({ medication, test }) =>
     medication.code === undefined ? [test.code] : [medication.code, test.code],
   );
   // `names` is the store's (the-cascade-protocol/cascade-runtime-js#1180); a runtime without it names none.
-  const tables = (await api
-    .tables({ pod: (input as { pod: string }).pod })
-    .catch(() => undefined)) as
+  const lookups = api.tables as unknown as (input: { pod: string }) => Promise<
     | {
         names?(codes: readonly string[]): readonly {
           code: string;
@@ -99,7 +99,11 @@ async function namesOf(
           origin: string;
         }[];
       }
-    | undefined;
+    | undefined
+  >;
+  const tables = await lookups
+    .call(api, { pod: (input as { pod: string }).pod })
+    .catch(() => undefined);
   return new Map(
     (tables?.names?.(codes) ?? []).map(({ code, label, origin }) => [
       code,
