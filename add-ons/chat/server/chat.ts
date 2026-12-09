@@ -76,6 +76,42 @@ function saidOf(finding: Finding, about: Map<string, unknown>) {
     : changeSaid(finding as never, about as never);
 }
 
+/** The names the pod's store's tables give the findings' medications and tests, as `changeSaid` reads them. */
+async function namesOf(
+  api: PodApi,
+  input: object,
+  found: readonly object[],
+): Promise<Map<string, unknown>> {
+  const codes = (
+    found as readonly {
+      medication: { code?: string };
+      test: { code: string };
+    }[]
+  ).flatMap(({ medication, test }) =>
+    medication.code === undefined ? [test.code] : [medication.code, test.code],
+  );
+  // `names` is the store's (the-cascade-protocol/cascade-runtime-js#1180); a runtime without it names none.
+  const lookups = api.tables as unknown as (input: { pod: string }) => Promise<
+    | {
+        names?(codes: readonly string[]): readonly {
+          code: string;
+          label: string;
+          origin: string;
+        }[];
+      }
+    | undefined
+  >;
+  const tables = await lookups
+    .call(api, { pod: (input as { pod: string }).pod })
+    .catch(() => undefined);
+  return new Map(
+    (tables?.names?.(codes) ?? []).map(({ code, label, origin }) => [
+      code,
+      { name: { label, altLabels: [], origin } },
+    ]),
+  );
+}
+
 /** A finding's rows as a card shows them: each lab result by its entry's ID. */
 const rowsOf = ({ rows }: Finding) =>
   (["before", "after"] as const).flatMap((side) =>
@@ -197,7 +233,7 @@ export function chatTools(api: PodApi): ToolSet {
                 const { value, found } = await findings(api, input, {
                   address: ADDRESS,
                 });
-                const about = new Map<string, unknown>();
+                const about = await namesOf(api, input, found);
                 return value.map((finding) => {
                   const whole = found.find(({ key }) => key === finding.key)!;
                   return {
