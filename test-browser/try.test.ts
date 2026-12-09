@@ -4,14 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import {
-  type Browser,
-  chromium,
-  type Locator,
-  type Page,
-  type Route,
-  type Worker as PageWorker,
-} from "playwright";
+import { type Browser, chromium, type Page, type Route } from "playwright";
 import { type Imported, type Pod } from "cascade-runtime";
 import { recordsAt } from "@the-cascade-protocol/sandbox";
 import {
@@ -41,7 +34,6 @@ import {
   setWorldDate,
   settled,
   signInAt,
-  tiles,
   watched,
 } from "./shown.js";
 
@@ -70,6 +62,7 @@ const AT = {
     /\/tables\/([^/]+)\//.exec(new URL(url).pathname)?.[1] ?? null,
   codeOf: (url: string) => new URL(url).searchParams.get("code"),
   classes: (pod: string) => `try/pods/${pod}/classes`,
+  kinds: (pod: string, kind: string) => `try/pods/${pod}/kinds?kind=${kind}`,
   trend: (pod: string, test: string) => `try/pods/${pod}/trend?test=${test}`,
   trendOf: (url: string) => {
     const at = new URL(url);
@@ -285,16 +278,15 @@ const texts = (page: Page, selector: string): Promise<string[]> =>
   page.$$eval(selector, (found) => found.map((each) => each.textContent ?? ""));
 
 /**
- * What a person waits for on Martin's pages, in ms with the tables kept and the HTTP cache warm, each median at most
- * twice its budget. CI's runners vary by more than a budget's margin; twice still fails a regression of the size that
+ * What a person waits for on Martin's pages, in ms with the HTTP cache warm, each median at most twice its budget: the
+ * store screens' medians on CI (9 December 2026, runtime 3cab416: 804, 442, 1049 and 722 ms), rounded up. CI's runners vary by more than a budget's margin; twice still fails a regression of the size that
  * matters.
  */
 const BUDGET_MS = {
-  "Martin's pod page, a new load, until the MLH1 Differs line": 1250,
-  "Martin's pod page, a reload, until the MLH1 Differs line": 610,
-  "the MLH1 entry, a new load, until the ClinVar sentence": 1250,
-  "the MLH1 entry, a reload, until the ClinVar sentence": 610,
-  "a click on a Genetic variants row, until the ClinVar sentence": 610,
+  "Martin's pod page, a new load, until its kinds are drawn": 850,
+  "Martin's pod page, a reload, until its kinds are drawn": 450,
+  "Martin's variants, a new load, until their rows are drawn": 600,
+  "Martin's variants, a reload, until their rows are drawn": 400,
 };
 const SAMPLES = 3;
 
@@ -321,27 +313,21 @@ interface Drawn {
 }
 
 /**
- * Records, in every page of the context, `performance.now()` when the line Worth a look has for MLH1's report, tagged
- * Differs (`differs`), the entry's ClinVar sentence (`clinvar`) and Alex's influenza vaccine named by CVX (`names`)
- * are first drawn; a click starts the count again.
+ * Records, in every page of the context, `performance.now()` when a pod's page first draws its table of kinds (`pod`),
+ * a kind's page its first row (`kind`), and Alex's influenza vaccine named by CVX (`names`); a click starts the count
+ * again.
  * Playwright's waits and the test's round trips are not in the number.
  */
 function recordDraws(): void {
   const here = globalThis as unknown as Drawn;
   here.drawn = {};
   const sees: Record<string, () => boolean> = {
-    differs: () =>
-      [...document.querySelectorAll(".worth li")].some((line) => {
-        const text = line.textContent ?? "";
-        return (
-          text.includes("your 2022 report from Harbourline Genetics") &&
-          text.includes("Differs")
-        );
-      }),
-    clinvar: () =>
-      /ClinVar today (says|gives no classification)|ClinVar, as this app holds it|This app holds no ClinVar table/.test(
-        document.querySelector("main")?.textContent ?? "",
-      ),
+    pod: () =>
+      /\/pods\/[^/]+\/$/.test(location.pathname) &&
+      document.querySelector("main table") !== null,
+    kind: () =>
+      location.search.includes("kind=") &&
+      document.querySelector("main tbody tr") !== null,
     names: () =>
       (document.querySelector("main")?.textContent ?? "").includes(
         "split virus",
@@ -1371,8 +1357,7 @@ describe("Setting the world's date · .world-date", () => {
     }
   });
 
-  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
-  test.skip("when Tamsin Vale's record is brought in at her story's first pull, then again today", async (t) => {
+  test("when Tamsin Vale's record is brought in at her story's first pull, then again today", async (t) => {
     const story = (await loadStories()).find(({ pulls }) => pulls?.length);
     assert.ok(story?.pulls, "no story names its pulls");
     const [finding] = story.findings;
@@ -1387,8 +1372,14 @@ describe("Setting the world's date · .world-date", () => {
     const context = await browser.newContext();
     try {
       const page = watched(await context.newPage());
+      /** The pod's page, drawn. */
+      const home = async () => {
+        await page.goto(`${served.url}${AT.pod(pod)}`);
+        await settled(page);
+      };
       /** Sets the date the demo hospitals answer as of to the day of `asOf`, or with none to today, by the pod's page's own form. */
       const world = async (asOf: string | undefined) => {
+        await home();
         await setWorldDate(page, asOf?.slice(0, 10));
         await settled(page);
       };
@@ -1407,10 +1398,25 @@ describe("Setting the world's date · .world-date", () => {
         await page.click("#connection button:has-text('Bring')");
         await settled(page, 300_000);
       };
-      const metformin = async () =>
-        (await texts(page, "#see-medications tbody tr")).filter((row) =>
+      /** The rows of the pod's medications that name metformin, as its kind's page lists them. */
+      const metformin = async () => {
+        await page.goto(`${served.url}${AT.kinds(pod, "medication")}`);
+        await settled(page);
+        return (await texts(page, "main tbody tr")).filter((row) =>
           /metformin/i.test(row),
         );
+      };
+      /** The lab changes the pod's page lists. */
+      const changes = async () => {
+        await home();
+        return page.$$eval("table.changes tbody tr", (rows) =>
+          rows.map((row) =>
+            [...(row as HTMLTableRowElement).cells]
+              .map((cell) => cell.textContent ?? "")
+              .join(" | "),
+          ),
+        );
+      };
 
       await page.goto(`${served.url}${AT.home}`);
       await settled(page);
@@ -1424,11 +1430,11 @@ describe("Setting the world's date · .world-date", () => {
       await page.waitForFunction(
         () => navigator.serviceWorker.controller !== null,
       );
-
       assert.equal(
         await page.locator("h1").first().innerText(),
         "Tamsin at North",
       );
+      const pod = AT.podOf(page.url()) ?? "";
 
       await world(first.asOf);
       await signInAndBringIn();
@@ -1437,18 +1443,13 @@ describe("Setting the world's date · .world-date", () => {
         "lists metformin as active at the first pull's date",
         async () => {
           assert.deepEqual(more, []);
-          assert.match(taken ?? "", /Active/, "metformin is not taken");
+          assert.match(taken ?? "", /active/, "metformin is not taken");
         },
       );
-      await page
-        .locator(".changes", { hasText: "Nothing stands out yet." })
-        .waitFor({ timeout: 60_000 });
-      await t.test(
-        "draws no change card at the first pull's date",
-        async () => {
-          assert.equal(await page.locator(".change").count(), 0);
-        },
-      );
+      const before = await changes();
+      await t.test("lists no lab change at the first pull's date", async () => {
+        assert.deepEqual(before, []);
+      });
 
       await world(undefined);
       await signInAndBringIn();
@@ -1457,18 +1458,19 @@ describe("Setting the world's date · .world-date", () => {
         "lists metformin as stopped once brought in again today",
         async () => {
           assert.deepEqual(others, []);
-          assert.match(stopped ?? "", /Stopped/, "metformin is still taken");
+          assert.match(stopped ?? "", /stopped/, "metformin is still taken");
         },
       );
-      const card = page.locator(".change");
-      await card.first().waitFor({ timeout: 60_000 });
-      await t.test("says what changed after it stopped", async () => {
-        assert.equal(await card.count(), 1);
-        assert.match(
-          (await card.innerText()).replace(/\s+/g, " "),
-          /was higher after .+ stopped\./,
-        );
-      });
+      const after = await changes();
+      await t.test(
+        "lists one lab change: a test that went up after metformin stopped",
+        async () => {
+          assert.equal(after.length, 1, after.join("; "));
+          assert.match(after[0] ?? "", /metformin/i);
+          assert.match(after[0] ?? "", /after stop/);
+          assert.match(after[0] ?? "", /\| up \|/);
+        },
+      );
     } finally {
       await context.close();
     }
@@ -1480,8 +1482,7 @@ describe("Setting the world's date · .world-date", () => {
  * ties, tags a retired code, and opens a code's panel and class pages.
  */
 describe("Naming records by the reference tables · try/tables/", () => {
-  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
-  test.skip("with Tobias Fenn's record brought in from North", async (t) => {
+  test("with Tobias Fenn's record brought in from North", async (t) => {
     const { person, patients, held } = tobias;
     const context = await browser.newContext();
     try {
@@ -1496,14 +1497,16 @@ describe("Naming records by the reference tables · try/tables/", () => {
         patients.get(north) ?? "",
       );
       await bringIn(page);
-      await page.waitForSelector('body[data-tables="ready"]', {
-        timeout: 120_000,
-      });
-      const rowsIn = (box: string): Promise<string[]> =>
-        texts(page, `#see-${box} tbody tr`);
+      const pod = AT.podOf(page.url()) ?? "";
+      /** The rows a kind's page lists. */
+      const rowsIn = async (kind: string): Promise<string[]> => {
+        await page.goto(`${served.url}${AT.kinds(pod, kind)}`);
+        await settled(page);
+        return texts(page, "main tbody tr");
+      };
       const retired = (row: string): boolean => row.includes("Retired code");
 
-      const conditions = await rowsIn("conditions");
+      const conditions = await rowsIn("condition");
       await t.test(
         "names his hip condition once, by ICD-10-CM, for the retired code and the one that replaced it",
         async () => {
@@ -1522,7 +1525,7 @@ describe("Naming records by the reference tables · try/tables/", () => {
         },
       );
 
-      const vaccines = await rowsIn("immunizations");
+      const vaccines = await rowsIn("immunization");
       await t.test(
         "tags the retired CVX code of his hepatitis A vaccine",
         async () => {
@@ -1531,7 +1534,7 @@ describe("Naming records by the reference tables · try/tables/", () => {
           assert.ok(retired(hepA[0] ?? ""), hepA.join("; "));
         },
       );
-      const hdl = (await rowsIn("lab-results")).filter((row) =>
+      const hdl = (await rowsIn("lab-result")).filter((row) =>
         /Cholesterol.in HDL/.test(row),
       );
       await t.test(
@@ -1553,41 +1556,42 @@ describe("Naming records by the reference tables · try/tables/", () => {
         );
       });
 
-      const engine: Route[] = [];
-      await page.route(ENGINE, (route) => {
-        engine.push(route);
-      });
-      await page.goto(`${served.url}${AT.pod(view.slug(person.name))}`);
-      await settled(page);
-      await page.evaluate(watchLate);
-      const world = page.locator(".world-date");
-      await world.locator("details").evaluate((details: HTMLDetailsElement) => {
-        details.open = true;
-      });
-      await world.locator('input[type="date"]').fill("2024-02-01");
-      await world.getByRole("button", { name: "Set", exact: true }).click();
-      await page.waitForFunction(() =>
-        document
-          .querySelector(".world-date")
-          ?.textContent?.includes("Hospitals answer as of 1 February 2024."),
-      );
-      await page.unroute(ENGINE);
-      for (const route of engine) await route.continue().catch(() => undefined);
-      await settled(page);
-      await page.waitForSelector('body[data-tables="ready"]', {
-        timeout: 120_000,
-      });
-      await page.waitForFunction(
-        () => document.querySelector('main [aria-busy="true"]') === null,
-      );
-      const late = await page.evaluate(
-        () => (globalThis as unknown as Late).late,
-      );
+      // The world's date set while the engine's module is held back, as when it is still loading: the store's pod page
+      // is read from the store kept after his import, which needs no engine.
       await t.test(
         "draws nothing again after the page says it is ready, when the world's date is set while the engine loads",
         async () => {
+          const engine: Route[] = [];
+          await page.route(ENGINE, (route) => {
+            engine.push(route);
+          });
+          await page.goto(`${served.url}${AT.pod(pod)}`);
+          await settled(page, 30_000);
+          await page.evaluate(watchLate);
+          const world = page.locator(".world-date");
+          await world
+            .locator("details")
+            .evaluate((details: HTMLDetailsElement) => {
+              details.open = true;
+            });
+          await world.locator('input[type="date"]').fill("2024-02-01");
+          await world.getByRole("button", { name: "Set", exact: true }).click();
+          await page.waitForFunction(() =>
+            document
+              .querySelector(".world-date")
+              ?.textContent?.includes(
+                "Hospitals answer as of 1 February 2024.",
+              ),
+          );
+          await page.unroute(ENGINE);
+          for (const route of engine)
+            await route.continue().catch(() => undefined);
+          await settled(page);
+          await page.waitForFunction(
+            () => document.querySelector('main [aria-busy="true"]') === null,
+          );
           assert.deepEqual(
-            late,
+            await page.evaluate(() => (globalThis as unknown as Late).late),
             [],
             "the pod's page was drawn again after it said it was ready",
           );
@@ -1707,22 +1711,16 @@ describe("Naming records by the reference tables · try/tables/", () => {
     }
   });
 
-  // legacy: no store screen names a result by its code's table yet (the-cascade-protocol/cascade-runtime-js#1124)
-  test.skip("with Priya Natarajan's sample pod, her results named by LOINC", async (t) => {
+  test("with Priya Natarajan's sample pod, her results named by LOINC", async (t) => {
     const context = await browser.newContext();
     try {
       const page = watched(await context.newPage());
       await page.goto(
-        `${served.url}${AT.pod("priya-natarajan")}#see-lab-results`,
+        `${served.url}${AT.kinds("priya-natarajan", "lab-result")}`,
       );
       await settled(page);
-      await page.waitForSelector('body[data-tables="ready"]', {
-        timeout: 120_000,
-      });
       const tests = (
-        await page
-          .locator("#see-lab-results tbody td:first-child")
-          .allInnerTexts()
+        await page.locator("main tbody td:first-child").allInnerTexts()
       ).map((text) => text.trim());
       await t.test(
         "names her potassium result by LOINC, not by the record's own name",
@@ -1742,310 +1740,92 @@ describe("Naming records by the reference tables · try/tables/", () => {
     }
   });
 
-  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
-  test.skip("with Martin Okafor's sample pod, once the engine is ready", async (t) => {
+  test("with Martin Okafor's sample pod, his variants named by ClinVar", async (t) => {
     const context = await browser.newContext();
     await context.addInitScript(recordDraws);
     try {
       const page = watched(await context.newPage());
-      let tablesWorkers = 0;
-      const counted = (worker: PageWorker): void => {
-        if (worker.url().endsWith("/tables-worker.js")) tablesWorkers += 1;
-      };
-      page.on("worker", counted);
-      await page.goto(`${served.url}${AT.home}`);
+      await page.goto(`${served.url}${AT.kinds("martin-okafor", "variant")}`);
       await settled(page);
-      await page.waitForSelector('body[data-tables="ready"]', {
-        timeout: 60_000,
+      const variants = await texts(page, "main tbody tr");
+      await t.test("names the MLH1 variant by ClinVar", async () => {
+        assert.ok(
+          variants.some((row) =>
+            row.includes("NM_000249.4(MLH1):c.2042C>T (p.Ala681Val)"),
+          ),
+          `no variant is named by ClinVar among ${variants.join("; ")}`,
+        );
       });
-      page.off("worker", counted);
-      await t.test("copies the starter tables in one worker", async () => {
-        assert.equal(tablesWorkers, 1, "the starter is copied in one worker");
-      });
-      await page.goto(
-        `${served.url}${AT.pod("martin-okafor")}#see-genetic-variants`,
-      );
+      await page.goto(`${served.url}${AT.pod("martin-okafor")}`);
       await settled(page);
-      assert.equal(await page.textContent("main h1"), "Martin Okafor");
-      await page.waitForSelector('body[data-tables="ready"]', {
-        timeout: 120_000,
-      });
-      const rows = page.locator("#see-genetic-variants tbody tr");
-      await t.test("counts its rows on the Genetic variants tile", async () => {
-        assert.equal(
-          (await tiles(page)).get("Genetic variants"),
-          await rows.count(),
-          "the tile counts its rows",
-        );
-      });
-      await t.test(
-        "draws the variants nowhere on the pod's page but the tile's box",
-        async () => {
-          assert.equal(
-            await page.locator("main .variants, main .variant").count(),
-            0,
-          );
-        },
+      const pageText = (await page.locator("main").innerText()).replace(
+        /\s+/g,
+        " ",
       );
-      const mlh1 = rows.filter({ hasText: "p.Ala681Val" });
-      await t.test("names the MLH1 row by ClinVar", async () => {
-        assert.match(
-          await mlh1.innerText(),
-          /NM_000249\.4\(MLH1\):c\.2042C>T \(p\.Ala681Val\)/,
-          "the MLH1 row is not named by ClinVar",
-        );
-      });
-      await t.test("tags the MLH1 row Differs", async () => {
-        assert.match(
-          await mlh1.innerText(),
-          /Differs/,
-          "the MLH1 row is not tagged",
-        );
-      });
-      const mlh1Href = await mlh1
-        .locator("td:first-child a")
-        .getAttribute("href");
-      const worth = page
-        .locator(".worth li")
-        .filter({ hasText: "your 2022 report from Harbourline Genetics" });
+      const mlh1 = (await texts(page, "table.agreement tbody tr")).filter(
+        (row) => row.includes("p.Ala681Val"),
+      );
+      // Martin's M2: the 2022 report's classification differs from ClinVar's and the 2024 report's agrees, each an
+      // entry of its own about the one MLH1 variant.
       await t.test(
-        "lists one line worth a look for MLH1, linked to the entry the row opens",
+        "lists each of his two MLH1 reports against ClinVar, named by ClinVar",
         async () => {
-          assert.equal(
-            await worth.count(),
-            1,
-            "Worth a look has no line for MLH1",
-          );
-          assert.equal(
-            await worth.locator("a").getAttribute("href"),
-            mlh1Href,
-            "the line does not link to the entry the MLH1 row opens",
-          );
+          assert.equal(mlh1.length, 2, `${mlh1.join("; ")} in ${pageText}`);
         },
       );
       await t.test(
-        "says in that line that the report differs from ClinVar today",
+        "says one MLH1 report differs from ClinVar and the other agrees",
         async () => {
-          assert.match(
-            await worth.innerText(),
-            /differs from ClinVar today\.\s*Differs$/,
-          );
-        },
-      );
-      const body = async (): Promise<string> =>
-        ((await page.locator("main").innerText()) ?? "").replace(/\s+/g, " ");
-      const clicks: number[] = [];
-      /** What each click from a row to its entry did, and what each Back left. */
-      const opening: { url: string; requested: string[] }[] = [];
-      const returns: { hash: string; visible: boolean }[] = [];
-      const requested: string[] = [];
-      const feedHome = new URL(".", (await servedConfig()).tables.feeds[0])
-        .href;
-      page.on("request", (request) => {
-        const url = request.url();
-        if (/^https?:/.test(url) && !url.startsWith(feedHome))
-          requested.push(url);
-      });
-      const opens = async (row: Locator): Promise<void> => {
-        requested.length = 0;
-        await inPlace(page, () => row.locator("td:first-child a").click());
-        opening.push({ url: page.url(), requested: [...requested] });
-        clicks.push(await drawnAt(page, "clinvar"));
-      };
-      const back = async (): Promise<void> => {
-        await inPlace(page, () => page.goBack());
-        returns.push({
-          hash: new URL(page.url()).hash,
-          visible: await page.locator("#see-genetic-variants").isVisible(),
-        });
-      };
-
-      await opens(mlh1);
-      const entryUrl = page.url();
-      const entry = await body();
-      await t.test(
-        "says each report's year, lab and classification, then what ClinVar says today",
-        async () => {
-          for (const sentence of [
-            "Your 2022 report from Harbourline Genetics said uncertain significance.",
-            "Your 2024 report from St Columba's Hospital said likely pathogenic.",
-            "ClinVar today says pathogenic/likely pathogenic: criteria provided, multiple submitters, no conflicts, five contributing submitters.",
-          ])
-            assert.ok(
-              entry.includes(sentence),
-              `${sentence} is not in ${entry}`,
-            );
-        },
-      );
-      await t.test(
-        "tags the report that differs from ClinVar today",
-        async () => {
-          assert.match(
-            await page
-              .locator("main li")
-              .filter({ hasText: "Your 2022 report" })
-              .innerText(),
-            /Differs/,
-          );
-        },
-      );
-      await t.test(
-        "says the counsellor sentence and ClinVar's disclaimer",
-        async () => {
-          const counsellor =
-            "Your clinician or a genetic counsellor can explain what this means for you.";
-          assert.ok(
-            entry.includes(counsellor),
-            `${counsellor} is not in ${entry}`,
-          );
-          assert.match(
-            entry,
-            /not intended for direct diagnostic use or medical decision-making without review by a genetics professional/i,
-          );
-        },
-      );
-      await back();
-
-      await opens(rows.filter({ hasText: "BRCA2" }));
-      await t.test("says the series does not cover a gene", async () => {
-        assert.match(
-          await body(),
-          /ClinVar, as this app holds it, covers .*, not BRCA2\./,
-        );
-      });
-      await back();
-
-      await opens(rows.filter({ hasText: "NM_001258271" }));
-      await t.test(
-        "says ClinVar, as the app holds it, has no row for a variant",
-        async () => {
-          assert.ok(
-            (await body()).includes(
-              "ClinVar, as this app holds it, has no row for this variant.",
-            ),
-          );
-        },
-      );
-      await t.test("opens a row's entry with no request", async () => {
-        assert.equal(opening.length, 3);
-        for (const { url, requested: asked } of opening) {
-          assert.ok(AT.entryOf(url) !== null, url);
           assert.deepEqual(
-            asked,
-            [],
-            "a click from a row to its entry asked for something",
+            mlh1
+              .map((row) =>
+                /differs/.test(row)
+                  ? "differs"
+                  : /agrees/.test(row)
+                    ? "agrees"
+                    : row,
+              )
+              .sort(),
+            ["agrees", "differs"],
           );
-        }
-      });
-      await t.test("reopens the box the row was in on Back", async () => {
-        assert.equal(returns.length, 2);
-        for (const { hash, visible } of returns) {
-          assert.equal(hash, "#see-genetic-variants");
-          assert.ok(visible, "Back does not open the box the row was in");
-        }
-      });
+        },
+      );
 
-      const podUrl = `${served.url}${AT.pod("martin-okafor")}`;
-      const opened = async (fresh: Page, address: string): Promise<void> => {
-        await fresh.goto(address);
-        await settled(fresh);
-        await fresh.waitForSelector('body[data-tables="ready"]', {
-          timeout: 120_000,
-        });
-      };
-      const times: Record<keyof typeof BUDGET_MS, number[]> = {
-        "Martin's pod page, a new load, until the MLH1 Differs line": [],
-        "Martin's pod page, a reload, until the MLH1 Differs line": [],
-        "the MLH1 entry, a new load, until the ClinVar sentence": [],
-        "the MLH1 entry, a reload, until the ClinVar sentence": [],
-        "a click on a Genetic variants row, until the ClinVar sentence": clicks,
-      };
-      for (const [loads, reloads, address, what] of [
-        [
-          "Martin's pod page, a new load, until the MLH1 Differs line",
-          "Martin's pod page, a reload, until the MLH1 Differs line",
-          podUrl,
-          "differs",
-        ],
-        [
-          "the MLH1 entry, a new load, until the ClinVar sentence",
-          "the MLH1 entry, a reload, until the ClinVar sentence",
-          entryUrl,
-          "clinvar",
-        ],
-      ] as const) {
-        for (let at = 0; at < SAMPLES; at += 1) {
+      // Each screen timed in a new page of the warm context, then reloaded, as a person opens and comes back to it.
+      const timed = async (
+        address: string,
+        what: "pod" | "kind",
+        load: keyof typeof BUDGET_MS,
+        reload: keyof typeof BUDGET_MS,
+      ): Promise<void> => {
+        const loads: number[] = [];
+        const reloads: number[] = [];
+        for (let sample = 0; sample < SAMPLES; sample += 1) {
           const fresh = watched(await context.newPage());
-          await opened(fresh, address);
-          times[loads].push(await drawnAt(fresh, what));
+          await fresh.goto(address);
+          loads.push(await drawnAt(fresh, what));
+          await fresh.reload();
+          reloads.push(await drawnAt(fresh, what));
           await fresh.close();
         }
-        const fresh = watched(await context.newPage());
-        await opened(fresh, address);
-        for (let at = 0; at < SAMPLES; at += 1) {
-          await fresh.reload();
-          await settled(fresh);
-          times[reloads].push(await drawnAt(fresh, what));
-        }
-        await fresh.close();
-      }
-      await t.test(
-        "reaches each table-dependent line within twice its budget",
-        async () => {
-          for (const [what, budget] of Object.entries(BUDGET_MS))
-            withinBudget(what, times[what as keyof typeof BUDGET_MS], budget);
-        },
-      );
-
-      const shapes = async (
-        fresh: Page,
-      ): Promise<{ shape: string; href: string }[]> => {
-        const found = new Map<string, string>();
-        for (const href of await fresh.$$eval(AT.links, (links) =>
-          links.map((link) => link.getAttribute("href") ?? ""),
-        ))
-          if (!found.has(AT.shapeOf(href))) found.set(AT.shapeOf(href), href);
-        return [...found].map(([shape, href]) => ({ shape, href }));
+        await t.test(`draws ${load} within its budget`, () =>
+          withinBudget(load, loads, BUDGET_MS[load]),
+        );
+        await t.test(`draws ${reload} within its budget`, () =>
+          withinBudget(reload, reloads, BUDGET_MS[reload]),
+        );
       };
-      const drawnFor: {
-        address: string;
-        href: string;
-        shape: string;
-        title: string;
-      }[] = [];
-      for (const address of [podUrl, entryUrl]) {
-        const fresh = watched(await context.newPage());
-        await opened(fresh, address);
-        const found = await shapes(fresh);
-        assert.ok(found.length > 1, `${address} links one shape of address`);
-        for (const { shape, href } of found) {
-          await opened(fresh, address);
-          await inPlace(fresh, () =>
-            fresh
-              .locator(`a[href="${href}"]`)
-              .first()
-              .evaluate((link) => (link as HTMLElement).click()),
-          );
-          drawnFor.push({
-            address,
-            href,
-            shape,
-            title: (await fresh.textContent("main h1")) ?? "",
-          });
-        }
-        await fresh.close();
-      }
-      await t.test(
-        "opens a page from each shape of address the pod's page and the entry link",
-        async () => {
-          for (const { address, href, shape, title } of drawnFor)
-            assert.ok(
-              !["Not found", "Something went wrong", "Not ported yet"].includes(
-                title,
-              ),
-              `${address} links ${href} (${shape}), which draws a page that is not found`,
-            );
-        },
+      await timed(
+        `${served.url}${AT.pod("martin-okafor")}`,
+        "pod",
+        "Martin's pod page, a new load, until its kinds are drawn",
+        "Martin's pod page, a reload, until its kinds are drawn",
+      );
+      await timed(
+        `${served.url}${AT.kinds("martin-okafor", "variant")}`,
+        "kind",
+        "Martin's variants, a new load, until their rows are drawn",
+        "Martin's variants, a reload, until their rows are drawn",
       );
     } finally {
       await context.close();

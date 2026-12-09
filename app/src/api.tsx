@@ -60,6 +60,52 @@ export interface PodApi extends WritesApi, HospitalsApi {
     limit?: number;
     cursor?: string;
   }): Promise<unknown>;
+  /** What the pod's current tables say of each code. */
+  codes(input: {
+    pod: string;
+    codes: string[];
+  }): Promise<{ codes: CodeSaid[] }>;
+  /** How each report that states an ACMG classification stands to the ClinVar row its variant finds. */
+  agreement(input: {
+    pod: string;
+  }): Promise<{ rows: readonly Readonly<Record<string, string>>[] }>;
+  /** A change tool's answer: `find_changes` gives the pod's lab changes. */
+  tool(input: {
+    pod: string;
+    tool: string;
+    input?: Record<string, unknown>;
+  }): Promise<{ value: unknown }>;
+}
+
+/** What the current tables say of a code: its name, and whether it is retired, each with the version that says it. */
+export interface CodeSaid {
+  readonly code: string;
+  readonly name?: string;
+  readonly nameFrom?: string;
+  readonly retired?: {
+    readonly replacedBy: readonly string[];
+    readonly from: string;
+  };
+}
+
+/** A report's verdict against the ClinVar row its variant finds, in the version `origin`. */
+export interface AgreementRow {
+  readonly report: string;
+  readonly row: string;
+  readonly origin: string;
+  readonly verdict: string;
+}
+
+/** A lab change `find_changes` finds: a test's results before and after a medication started or stopped. */
+export interface LabChangeListed {
+  readonly key: string;
+  readonly kind: "after start" | "after stop";
+  readonly medication: { readonly name: string; readonly date: string };
+  readonly test: { readonly code: string; readonly name?: string };
+  readonly unit: string;
+  readonly direction: "up" | "down" | "not enough results";
+  readonly before: { readonly count: number; readonly mean: number };
+  readonly after: { readonly count: number; readonly mean: number };
 }
 
 /** One thing the store lists for review (#1124): its kind, what it is about, and the records it names. */
@@ -97,6 +143,8 @@ export interface EntryListed {
   readonly criticality: string | null;
   readonly date: string | null;
   readonly sources: number;
+  /** The codes its records state, its lead's first. */
+  readonly codes: readonly string[];
 }
 
 /** One entry with its records, its lead's first. */
