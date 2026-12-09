@@ -69,7 +69,7 @@ const ALL_IMPORTS = 500;
 /** An entry's page, with what the tables say of its codes and the imports that name its documents. */
 async function entryPage(api: PodApi, pod: string, entry: string) {
   const [shown, imports] = await Promise.all([
-    api.entry({ pod, entry }) as Promise<EntryShown>,
+    api.entry({ pod, entry }),
     importsOf(api, pod),
   ]);
   const said = await codesSaid(api, pod, shown.codes);
@@ -88,7 +88,7 @@ export const kindsLoader = (api: PodApi) =>
     const record = asked.get("record");
     if (record !== null) {
       const [shown, imports] = await Promise.all([
-        api.record({ pod, record, history: true }) as Promise<RecordShown>,
+        api.record({ pod, record, history: true }),
         importsOf(api, pod),
       ]);
       if (shown.entry !== null) return entryPage(api, pod, shown.entry);
@@ -99,7 +99,7 @@ export const kindsLoader = (api: PodApi) =>
     }
     const id = asked.get("import");
     if (id !== null) {
-      const shown = (await api.import({ pod, import: id })) as ImportShown;
+      const shown = await api.import({ pod, import: id });
       return {
         value: { pod, import: shown } satisfies KindsAsked,
         title: importName(shown),
@@ -108,29 +108,27 @@ export const kindsLoader = (api: PodApi) =>
     const kind = asked.get("kind");
     if (kind !== null) {
       const cursor = asked.get("cursor");
-      const page = (await api.entries({
+      const page = await api.entries({
         pod,
         kind,
         ...(cursor !== null && { cursor }),
-      })) as { entries: EntryListed[]; next?: string };
+      });
       return {
         value: {
           pod,
           kind,
-          entries: page.entries,
+          entries: page.items,
           ...(await codesSaid(
             api,
             pod,
-            page.entries.flatMap(({ codes }) => codes),
+            page.items.flatMap(({ codes }) => codes),
           )),
           ...(page.next !== undefined && { next: page.next }),
         } satisfies KindsAsked,
         title: kind,
       };
     }
-    const { kinds } = (await api.counts({ pod })) as {
-      kinds: KindCount[];
-    };
+    const { kinds } = await api.counts({ pod });
     return {
       value: { pod, kinds } satisfies KindsAsked,
       title: "Entries by kind",
@@ -139,10 +137,8 @@ export const kindsLoader = (api: PodApi) =>
 
 /** The pod's imports and entry sessions, which name the documents its records were read from. */
 async function importsOf(api: PodApi, pod: string): Promise<ImportListed[]> {
-  const { items } = (await api.imports({ pod, limit: ALL_IMPORTS })) as {
-    items: ImportListed[];
-  };
-  return items;
+  const { items } = await api.imports({ pod, limit: ALL_IMPORTS });
+  return [...items];
 }
 
 /** What the current tables say of `codes`, or why they could not say. */
@@ -620,11 +616,9 @@ const IMPORTS = 10;
  */
 export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
   const [counts, review, imports] = await Promise.all([
-    api.counts({ pod }) as Promise<{ kinds: KindCount[] }>,
-    api.review({ pod }) as Promise<{ items: ReviewListed[] }>,
-    api.imports({ pod, limit: IMPORTS }) as Promise<{
-      items: ImportListed[];
-    }>,
+    api.counts({ pod }),
+    api.review({ pod }),
+    api.imports({ pod, limit: IMPORTS }),
   ]);
   const holds = (kind: string): boolean =>
     counts.kinds.some((each) => each.kind === kind && each.entries > 0);

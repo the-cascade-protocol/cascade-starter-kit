@@ -4,6 +4,8 @@ import { createContext, useContext, type ComponentType } from "react";
 import {
   type Checked,
   type Failure,
+  type Input,
+  type Output,
   type Person,
   type Series,
 } from "cascade-runtime/app";
@@ -41,45 +43,18 @@ export interface PodApi extends WritesApi, HospitalsApi {
     encrypt?: boolean;
   }): Promise<{ pod: string; waiting?: boolean }>;
   setWorldDate(input: { date: string }): Promise<{ asOf?: string }>;
-  /**
-   * The store's calls (#1124), read as `KindCount`, `EntryListed`, `EntryShown`, `RecordShown`, `ReviewListed` and
-   * `ImportListed` say: the runtime types their answers as `unknown`.
-   */
-  counts(input: { pod: string }): Promise<unknown>;
-  entries(input: {
-    pod: string;
-    kind?: string;
-    status?: string;
-    q?: string;
-    sort?: "name" | "date";
-    order?: "asc" | "desc";
-    limit?: number;
-    cursor?: string;
-  }): Promise<unknown>;
-  entry(input: { pod: string; entry: string }): Promise<unknown>;
-  /** A record with its revisions when `history`, read as `RecordShown` says. */
-  record(input: {
-    pod: string;
-    record: string;
-    history?: boolean;
-  }): Promise<unknown>;
-  review(input: { pod: string }): Promise<unknown>;
-  imports(input: {
-    pod: string;
-    limit?: number;
-    cursor?: string;
-  }): Promise<unknown>;
-  /** One import or entry session with the records it wrote, read as `ImportShown` says. */
-  import(input: { pod: string; import: string }): Promise<unknown>;
+  /** The store's calls (#1124), typed as the runtime types them. */
+  counts(input: Input<"counts">): Promise<Output<"counts">>;
+  entries(input: Input<"entries">): Promise<Output<"entries">>;
+  entry(input: Input<"entry">): Promise<Output<"entry">>;
+  record(input: Input<"record">): Promise<Output<"record">>;
+  review(input: Input<"review">): Promise<Output<"review">>;
+  imports(input: Input<"imports">): Promise<Output<"imports">>;
+  import(input: Input<"import">): Promise<Output<"import">>;
   /** What the pod's current tables say of each code. */
-  codes(input: {
-    pod: string;
-    codes: string[];
-  }): Promise<{ codes: CodeSaid[] }>;
+  codes(input: Input<"codes">): Promise<Output<"codes">>;
   /** How each report that states an ACMG classification stands to the ClinVar row its variant finds. */
-  agreement(input: {
-    pod: string;
-  }): Promise<{ rows: readonly Readonly<Record<string, string>>[] }>;
+  agreement(input: Input<"agreement">): Promise<Output<"agreement">>;
   /** A change tool's answer: `find_changes` gives the pod's lab changes. */
   tool(input: {
     pod: string;
@@ -89,15 +64,7 @@ export interface PodApi extends WritesApi, HospitalsApi {
 }
 
 /** What the current tables say of a code: its name, and whether it is retired, each with the version that says it. */
-export interface CodeSaid {
-  readonly code: string;
-  readonly name?: string;
-  readonly nameFrom?: string;
-  readonly retired?: {
-    readonly replacedBy: readonly string[];
-    readonly from: string;
-  };
-}
+export type CodeSaid = Output<"codes">["codes"][number];
 
 /** A report's verdict against the ClinVar row its variant finds, in the version `origin`. */
 export interface AgreementRow {
@@ -128,91 +95,14 @@ export interface LabChangeListed {
   readonly after: { readonly count: number; readonly mean: number };
 }
 
-/** One thing the store lists for review (#1124): its kind, what it is about, and the records it names. */
-export interface ReviewListed {
-  readonly kind: string;
-  readonly about: string;
-  readonly names: readonly string[];
-}
-
-/** One import or entry session, as the store lists them. */
-export interface ImportListed {
-  readonly id: string;
-  readonly kind: "import" | "entry";
-  readonly started: string | null;
-  /** What the import was labelled, as the download or connection it came from. */
-  readonly label: string | null;
-  readonly adapter: string | null;
-  readonly documents: readonly string[];
-  readonly added: number;
-  readonly changed: number;
-}
-
-/** One import with the records it wrote, each added or changed. */
-export interface ImportShown extends ImportListed {
-  readonly records: readonly {
-    readonly record: string;
-    readonly kind: string;
-    readonly revision: string;
-    readonly arrived: "added" | "changed";
-  }[];
-}
-
-/** One record with its revisions, in the order the pod wrote them, and the judgments that name it. */
-export interface RecordShown {
-  readonly id: string;
-  readonly kind: string;
-  /** The entry it is in; null for a kind that has no entries. */
-  readonly entry: string | null;
-  readonly current: {
-    readonly revision: string;
-    readonly version: string;
-  } | null;
-  readonly revisions?: readonly {
-    readonly id: string;
-    readonly written: string | null;
-    readonly documents: readonly string[];
-  }[];
-  readonly judgments: readonly {
-    readonly id: string;
-    readonly verdict: string | null;
-    readonly at: string | null;
-    readonly stands: boolean;
-  }[];
-}
-
-/** How much a pod holds of one kind, as the store counts it (#1124). */
-export interface KindCount {
-  readonly kind: string;
-  readonly records: number;
-  readonly current: number;
-  readonly entries: number;
-}
-
-/** One entry as the store lists it. */
-export interface EntryListed {
-  readonly id: string;
-  readonly kind: string;
-  readonly name: string | null;
-  readonly status: string | null;
-  readonly criticality: string | null;
-  readonly date: string | null;
-  readonly sources: number;
-  /** The codes its records state, its lead's first. */
-  readonly codes: readonly string[];
-}
-
-/** One entry with its records, its lead's first. */
-export interface EntryShown extends EntryListed {
-  readonly members: readonly {
-    readonly record: string;
-    readonly lead: boolean;
-    readonly name: string | null;
-    readonly status: string | null;
-    readonly version: string | null;
-    readonly documents: readonly string[];
-  }[];
-}
+/** The store's rows (#1124), as the runtime types them. */
+export type ReviewListed = Output<"review">["items"][number];
+export type ImportListed = Output<"imports">["items"][number];
+export type ImportShown = Output<"import">;
+export type RecordShown = Output<"record">;
+export type KindCount = Output<"counts">["kinds"][number];
+export type EntryListed = Output<"entries">["items"][number];
+export type EntryShown = Output<"entry">;
 
 /** A hospital of the directory, as PodApi's `hospitals` lists it. */
 export interface Hospital {

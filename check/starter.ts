@@ -183,7 +183,7 @@ async function storedAll(call, pod, input = {}) {
       limit: 500,
       ...(cursor === undefined ? {} : { cursor }),
     });
-    items.push(...(page.items ?? page.entries));
+    items.push(...page.items);
     cursor = page.next;
   } while (cursor !== undefined);
   return items;
@@ -570,7 +570,7 @@ const files = pullFiles(await pull(connection, DEMO_PLAN), "expected");
 const look = await pod.look(files);
 const importClaimingEveryProfile = ${importClaimingEveryProfile};
 await importClaimingEveryProfile(pod, files);
-const allergens = pod.store.entries({ kind: "allergy", status: "active", limit: 500 }).entries.map(({ name }) => name).sort();
+const allergens = pod.store.entries({ kind: "allergy", status: "active", limit: 500 }).items.map(({ name }) => name).sort();
 await pod.close();
 const south = await loadHospital("cascade-south");
 const named = (data, person) =>

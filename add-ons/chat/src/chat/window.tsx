@@ -492,13 +492,7 @@ function usePodChat(pod: string) {
       if (!live) return;
       setSealed({ pod, sealed: encrypted });
       if (locked !== undefined) return;
-      const kinds =
-        shown ??
-        (
-          (await api.counts({ pod })) as {
-            kinds: { kind: string; entries: number }[];
-          }
-        ).kinds;
+      const kinds = shown ?? (await api.counts({ pod })).kinds;
       if (live) setOffered({ pod, said: suggestedQuestions(kinds) });
     })().catch(() => {
       if (live)

@@ -75,7 +75,7 @@ async function call(
   return { error: result.isError === true, text: first!.text };
 }
 
-/** How each tool is run in the table below: its input, the PodApi operations it is for, and its tier. */
+/** How each tool is run in the table below: its input, the PodApi operations it is for, and its tier: a store tool reads the store `store` gives. */
 const POD = "p";
 const RUNS: Record<string, [Input, string[], string]> = {
   list_pods: [{}, ["pods"], "free"],
@@ -83,14 +83,16 @@ const RUNS: Record<string, [Input, string[], string]> = {
   finding_rows: [{ pod: POD, key: "k" }, ["tool"], "free"],
   lab_series: [{ pod: POD, test: "t" }, ["tool"], "free"],
   timeline: [{ pod: POD }, ["tool"], "free"],
-  list_entries: [{ pod: POD }, ["entries"], "free"],
-  get_entry: [{ pod: POD, entry: "e" }, ["entry"], "free"],
-  get_record: [{ pod: POD, record: "r" }, ["record"], "free"],
-  counts: [{ pod: POD }, ["counts"], "free"],
-  review: [{ pod: POD }, ["review"], "free"],
-  list_imports: [{ pod: POD }, ["imports"], "free"],
-  get_import: [{ pod: POD, import: "i" }, ["import"], "free"],
-  subject: [{ pod: POD }, ["subject"], "free"],
+  list_entries: [{ pod: POD }, ["store"], "free"],
+  get_entry: [{ pod: POD, entry: "e" }, ["store"], "free"],
+  get_record: [{ pod: POD, record: "r" }, ["store"], "free"],
+  counts: [{ pod: POD }, ["store"], "free"],
+  review: [{ pod: POD }, ["store"], "free"],
+  left_out: [{ pod: POD }, ["store"], "free"],
+  list_imports: [{ pod: POD }, ["store"], "free"],
+  list_activity: [{ pod: POD }, ["store"], "free"],
+  get_import: [{ pod: POD, import: "i" }, ["store"], "free"],
+  subject: [{ pod: POD }, ["store"], "free"],
   reference_table_checks: [{ pod: POD }, ["tables"], "free"],
   open_pod: [{ pod: POD }, ["pod"], "free"],
   open_trend: [{ pod: POD, test: "t", medication: "m" }, ["trend"], "free"],
@@ -108,6 +110,11 @@ const ANSWERS: Record<string, unknown> = {
   pods: { pods: [{ name: POD }] },
   tool: { value: [], found: [] },
   tables: undefined,
+  // The store's calls, which the store tools read over the pod the PodApi `store` gives; each answers an empty row.
+  store: new Proxy(
+    {},
+    { get: (_, call) => (call === "then" ? undefined : () => ({})) },
+  ),
   trend: {
     series: { test: { notation: "t" } },
     timeline: [{ notation: "m", name: "M" }],

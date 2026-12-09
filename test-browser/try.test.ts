@@ -431,10 +431,8 @@ async function shownAfter(
 ): Promise<After> {
   const rows: string[][] = [];
   for (const list of questions) {
-    const { entries } = pod.store!.entries!({ ...list, limit: 500 }) as {
-      entries: Record<string, unknown>[];
-    };
-    for (const entry of entries)
+    const { items } = pod.store!.entries({ ...list, limit: 500 });
+    for (const entry of items)
       rows.push([
         `${list.kind} ${list.status}`,
         ...Object.entries(entry)
@@ -1109,10 +1107,7 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
         const { openPod } = (await import(
           "cascade-runtime" as string
         )) as typeof import("cascade-runtime");
-        // The browser's openPod keeps a store when `store` is true.
-        (globalThis as unknown as { pod: Pod }).pod = await openPod(undefined, {
-          store: true,
-        } as never);
+        (globalThis as unknown as { pod: Pod }).pod = await openPod();
       });
 
       /** Where the page reads the module of each adapter the app follows: its folder among the components, by its commit. */

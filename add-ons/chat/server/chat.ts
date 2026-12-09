@@ -19,7 +19,13 @@ import {
   validateUIMessages,
 } from "ai";
 import { checkInput, type InputSchema, Refusal } from "cascade-runtime";
-import { CHANGED, changeSaid, entryId, TOOLS } from "cascade-runtime/app";
+import {
+  CHANGED,
+  changeSaid,
+  entryId,
+  type PodApi as StoreApi,
+  TOOLS,
+} from "cascade-runtime/app";
 import { withPod } from "cascade-runtime/tools";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -90,25 +96,22 @@ async function namesOf(
   ).flatMap(({ medication, test }) =>
     medication.code === undefined ? [test.code] : [medication.code, test.code],
   );
-  // `names` is the store's (the-cascade-protocol/cascade-runtime-js#1180); a runtime without it names none.
-  const lookups = api.tables as unknown as (input: { pod: string }) => Promise<
-    | {
-        names?(codes: readonly string[]): readonly {
-          code: string;
-          label: string;
-          origin: string;
-        }[];
-      }
-    | undefined
-  >;
-  const tables = await lookups
-    .call(api, { pod: (input as { pod: string }).pod })
-    .catch(() => undefined);
+  const codesOf = api.codes as unknown as StoreApi["codes"];
+  const { codes: said } = await codesOf({
+    pod: (input as { pod: string }).pod,
+    codes,
+  }).catch(() => ({ codes: [] }));
   return new Map(
-    (tables?.names?.(codes) ?? []).map(({ code, label, origin }) => [
-      code,
-      { name: { label, altLabels: [], origin } },
-    ]),
+    said.flatMap(({ code, name, nameFrom }) =>
+      name === undefined
+        ? []
+        : [
+            [
+              code,
+              { name: { label: name, altLabels: [], origin: nameFrom ?? "" } },
+            ],
+          ],
+    ),
   );
 }
 
