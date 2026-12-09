@@ -83,7 +83,6 @@ const RUNS: Record<string, [Input, string[], string]> = {
   finding_rows: [{ pod: POD, key: "k" }, ["tool"], "free"],
   lab_series: [{ pod: POD, test: "t" }, ["tool"], "free"],
   timeline: [{ pod: POD }, ["tool"], "free"],
-  worth_a_look: [{ pod: POD }, ["tool"], "free"],
   list_entries: [{ pod: POD }, ["entries"], "free"],
   get_entry: [{ pod: POD, entry: "e" }, ["entry"], "free"],
   get_record: [{ pod: POD, record: "r" }, ["record"], "free"],
@@ -272,12 +271,8 @@ describe("Serving the pods to an MCP client · npm run mcp, podServer()", () => 
         );
     });
 
-    it("warns in its instructions that a hosted client sends the answers to its provider, and names `worth_a_look` as a first call", () => {
+    it("warns in its instructions that a hosted client sends the answers to its provider", () => {
       assert.ok(client.getInstructions()?.includes(WARNING));
-      assert.match(
-        client.getInstructions() ?? "",
-        /worth_a_look is a good first call/,
-      );
     });
 
     it("returns the pods' names from `list_pods`", async () => {

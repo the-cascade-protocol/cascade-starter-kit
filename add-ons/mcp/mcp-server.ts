@@ -16,7 +16,7 @@ export const WARNING =
 
 const INSTRUCTIONS = `${WARNING}
 
-Every tool but list_pods takes the pod's name: list_pods gives the names. find_changes states what changed in a person's lab results after a medication started or stopped, with the numbers; never why. Use its numbers as they are, and say when it finds nothing. reference_table_checks states what the pod's records and the reference tables say together, with the table version each row cites. worth_a_look is a good first call: it lists what the pod's page flags (an entry that needs review, a report that differs from ClinVar today, medications that share an ingredient), each with its entry's ID, saying what is flagged and never why. Each finding's view is the address of a page that draws its results as a chart; it opens while the app is running (npm start).`;
+Every tool but list_pods takes the pod's name: list_pods gives the names. find_changes states what changed in a person's lab results after a medication started or stopped, with the numbers; never why. Use its numbers as they are, and say when it finds nothing. reference_table_checks states what the pod's records and the reference tables say together, with the table version each row cites. review is a good first call: it lists what waits on the person. Each finding's view is the address of a page that draws its results as a chart; it opens while the app is running (npm start).`;
 
 const READS = TOOLS.filter(
   ({ tier, opens }) => tier === "free" && opens === undefined,

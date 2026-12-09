@@ -68,12 +68,11 @@ type Api = {
   close(): Promise<void>;
 };
 type Schema = { properties?: Record<string, unknown> };
-const { changeSaid, entryId, HISTORY, maps, NEVER, TOOLS } =
+const { changeSaid, entryId, HISTORY, NEVER, TOOLS } =
   (await import("cascade-runtime/app")) as unknown as {
     changeSaid: (finding: unknown, about: Map<string, unknown>) => string;
     entryId: (entry: string) => string;
     HISTORY: string;
-    maps: (output: object) => { about: Map<string, unknown> };
     NEVER: { op: string; with?: string }[];
     TOOLS: {
       name: string;
@@ -394,14 +393,13 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
       assert.ok(!toModel.includes('"rows"'));
     });
 
-    it("says each finding in the sentence the app's own screen says, naming the medication as the reference tables do", async () => {
+    it("says each finding in the app's sentence for it, naming the medication as its record does", async () => {
       const { found: pageFindings } = await api.tool({
         pod: STATIN,
         tool: "find_changes",
         input: {},
       });
       const [whole] = pageFindings;
-      const names = maps(await api.said({ pod: STATIN })).about;
       const { model } = fakeModel([
         calling(call("c1", "find_changes", { pod: STATIN })),
         reply("Done."),
@@ -413,11 +411,7 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
       const same = (found!.output as { said: string; key: string }[]).find(
         ({ key }) => key === whole!.key,
       );
-      assert.ok(
-        same!.said.endsWith(`after ${TABLES_NAME} was prescribed.`),
-        same!.said,
-      );
-      assert.equal(same!.said, changeSaid(whole, names));
+      assert.equal(same!.said, changeSaid(whole, new Map()));
     });
 
     it("names the pod and the address on screen in the model's instructions", () => {

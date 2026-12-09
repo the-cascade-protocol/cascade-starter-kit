@@ -21,10 +21,6 @@ an encrypted pod. It offers:
   why. Each finding of `find_changes` carries `view`, the address of the trend
   that draws its results; it opens while `npm start` runs, on `PORT` if the
   client has it too, else 3000.
-- `worth_a_look`: what the pod's page lists under Worth a look, in its order:
-  each line's sentence, its entry's ID and its tag. It states what is flagged
-  (an entry that needs review, a report that differs from ClinVar today,
-  medications that share an ingredient), never why.
 - `list_entries`: a page of a pod's entries, filtered by kind, status and
   name, sorted by name or date. An entry is one allergy, medication or result
   however many sources sent it.
@@ -42,8 +38,7 @@ an encrypted pod. It offers:
   series is held (`held: false` is not checked, not nothing found).
 
 These are the tools of `cascade-runtime/tools`, which `cascade-mcp` serves too
-over a folder of pods outside an app (see its README); `worth_a_look` is this
-app's own. Every tool but `list_pods` takes the pod's name. Ask "find anything interesting
+over a folder of pods outside an app (see its README). Every tool but `list_pods` takes the pod's name. Ask "find anything interesting
 in this pod" or "did anything change after I stopped metformin?" and the client
 calls the tools. Restart the client's server after `npm run pod:reset` of a pod
 it has shown.
