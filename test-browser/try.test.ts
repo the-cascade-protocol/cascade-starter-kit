@@ -285,8 +285,8 @@ const texts = (page: Page, selector: string): Promise<string[]> =>
 const BUDGET_MS = {
   "Martin's pod page, a new load, until its kinds are drawn": 850,
   "Martin's pod page, a reload, until its kinds are drawn": 450,
-  "Martin's variants, a new load, until their rows are drawn": 1100,
-  "Martin's variants, a reload, until their rows are drawn": 750,
+  "Martin's variants, a new load, until their rows are drawn": 600,
+  "Martin's variants, a reload, until their rows are drawn": 400,
 };
 const SAMPLES = 3;
 
@@ -1556,14 +1556,10 @@ describe("Naming records by the reference tables · try/tables/", () => {
         );
       });
 
-      // The world's date set while the engine's module is held back, as when it is still loading. The store's pod page
-      // waits for that module before it says it is ready, so held back the page never gets there: a todo until it
-      // stops waiting for it.
+      // The world's date set while the engine's module is held back, as when it is still loading: the store's pod page
+      // is read from the store kept after his import, which needs no engine.
       await t.test(
         "draws nothing again after the page says it is ready, when the world's date is set while the engine loads",
-        {
-          todo: "the store's pod page waits for the engine's module before it is ready",
-        },
         async () => {
           const engine: Route[] = [];
           await page.route(ENGINE, (route) => {
