@@ -3,7 +3,14 @@
 // calls give them; names are the records' own.
 import type { LoaderFunctionArgs } from "react-router";
 import { useAddress } from "./address.tsx";
-import type { EntryListed, EntryShown, KindCount, PodApi } from "./api.tsx";
+import type {
+  EntryListed,
+  EntryShown,
+  ImportListed,
+  KindCount,
+  PodApi,
+  ReviewListed,
+} from "./api.tsx";
 import { card, muted } from "./look.ts";
 import { Back, screen, useApp, useRead } from "./screen.tsx";
 
@@ -160,31 +167,123 @@ export function KindsScreen() {
       </>
     );
   }
-  const shown = read.kinds.filter(({ entries }) => entries > 0);
   return (
     <>
       <Back pod={pod} titles={titles} />
       <h1>Entries by kind</h1>
-      {shown.length === 0 ? (
-        <p>Nothing here yet.</p>
-      ) : (
+      <Kinds pod={pod} kinds={read.kinds} />
+    </>
+  );
+}
+
+/** The kinds a pod holds, each with how many entries and records, linking its entries. */
+function Kinds({ pod, kinds }: { pod: string; kinds: readonly KindCount[] }) {
+  const address = useAddress();
+  const shown = kinds.filter(({ entries }) => entries > 0);
+  if (shown.length === 0) return <p>Nothing here yet.</p>;
+  return (
+    <div className={card}>
+      <table>
+        <thead>
+          <tr>
+            <th>kind</th>
+            <th>entries</th>
+            <th>records</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map(({ kind, entries, records }) => (
+            <tr key={kind}>
+              <td>
+                <a href={address.kinds(pod, { kind })}>{kind}</a>
+              </td>
+              <td>{entries}</td>
+              <td>{records}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** What a pod's page shows on a host with a store: the store's counts, review and latest imports. */
+export interface Stored {
+  readonly kinds: readonly KindCount[];
+  readonly review: readonly ReviewListed[];
+  readonly imports: readonly ImportListed[];
+}
+
+/** The most imports a pod's page lists. */
+const IMPORTS = 10;
+
+/** Reads what a pod's page shows from the store's calls. */
+export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
+  const [counts, review, imports] = await Promise.all([
+    api.counts({ pod }) as Promise<{ kinds: KindCount[] }>,
+    api.review({ pod }) as Promise<{ items: ReviewListed[] }>,
+    api.imports({ pod, limit: IMPORTS }) as Promise<{
+      imports: ImportListed[];
+    }>,
+  ]);
+  return {
+    kinds: counts.kinds,
+    review: review.items,
+    imports: imports.imports,
+  };
+}
+
+/** A pod's page on a host with a store: its kinds, what waits on review, and its latest imports, as rows. */
+export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
+  return (
+    <>
+      <Kinds pod={pod} kinds={stored.kinds} />
+      {stored.review.length > 0 && (
         <div className={card}>
+          <h2>To review</h2>
           <table>
             <thead>
               <tr>
                 <th>kind</th>
-                <th>entries</th>
+                <th>about</th>
                 <th>records</th>
               </tr>
             </thead>
             <tbody>
-              {shown.map(({ kind, entries, records }) => (
-                <tr key={kind}>
+              {stored.review.map((item) => (
+                <tr key={`${item.kind} ${item.about}`}>
+                  <td>{item.kind}</td>
                   <td>
-                    <a href={address.kinds(pod, { kind })}>{kind}</a>
+                    <code>{item.about}</code>
                   </td>
-                  <td>{entries}</td>
-                  <td>{records}</td>
+                  <td>{item.names.length}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {stored.imports.length > 0 && (
+        <div className={card}>
+          <h2>Imports</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>started</th>
+                <th>kind</th>
+                <th>adapter</th>
+                <th>added</th>
+                <th>changed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stored.imports.map((each) => (
+                <tr key={each.id}>
+                  <td>{cell(each.started)}</td>
+                  <td>{each.kind}</td>
+                  <td>{cell(each.adapter)}</td>
+                  <td>{each.added}</td>
+                  <td>{each.changed}</td>
                 </tr>
               ))}
             </tbody>

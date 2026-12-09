@@ -171,7 +171,7 @@ export function routes(host: Host): RouteObject[] {
           errorElement: <Broken />,
           children: [
             leaf("/", home, NoPods),
-            leaf("pods/:pod", podLoader(api), PodScreen),
+            leaf("pods/:pod", podLoader(api, host.store), PodScreen),
             leaf("pods/:pod/entries/:id", entryLoader(api), EntryScreen),
             leaf("pods/:pod/trend", trendLoader(api), TrendScreen),
             leaf("pods/:pod/classes", classesLoader(api), ClassesScreen),

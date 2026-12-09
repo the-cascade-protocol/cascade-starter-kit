@@ -89,6 +89,30 @@ export interface PodApi extends WritesApi, HospitalsApi {
     cursor?: string;
   }): Promise<unknown>;
   entry(input: { pod: string; entry: string }): Promise<unknown>;
+  review(input: { pod: string }): Promise<unknown>;
+  imports(input: {
+    pod: string;
+    limit?: number;
+    cursor?: string;
+  }): Promise<unknown>;
+}
+
+/** One thing the store lists for review (#1124): its kind, what it is about, and the records it names. */
+export interface ReviewListed {
+  readonly kind: string;
+  readonly about: string;
+  readonly names: readonly string[];
+}
+
+/** One import or entry session, as the store lists them. */
+export interface ImportListed {
+  readonly id: string;
+  readonly kind: "import" | "entry";
+  readonly started: string | null;
+  readonly adapter: string | null;
+  readonly documents: readonly string[];
+  readonly added: number;
+  readonly changed: number;
 }
 
 /** How much a pod holds of one kind, as the store counts it (#1124). */
