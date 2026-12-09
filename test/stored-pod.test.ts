@@ -79,7 +79,13 @@ const stored = {
       about: "urn:cascade:finding:1",
       names: ["urn:a", "urn:b"],
     },
+    {
+      kind: "source-went-back",
+      about: "urn:cascade:finding:2",
+      names: ["urn:a", "ni:///sha-256;revision"],
+    },
   ],
+  opens: ["urn:a", "urn:b"],
   imports: [
     {
       id: "urn:cascade:import:1",
@@ -153,7 +159,13 @@ describe("A pod's page from its store · StoredPod", () => {
       [
         ["record 1", "/pods/alex-rivera/kinds?record=urn%3Aa"],
         ["record 2", "/pods/alex-rivera/kinds?record=urn%3Ab"],
+        ["record 1", "/pods/alex-rivera/kinds?record=urn%3Aa"],
       ],
+    );
+    assert.match(
+      text,
+      /1 revision or profile/,
+      "a name the record page does not open is counted, not linked",
     );
     assert.ok(
       linksOf(markup).some(

@@ -154,6 +154,25 @@ try {
   return JSON.parse(out.trim().split(/\r?\n/).at(-1));
 }
 
+/** Of `names`, those the pod's store holds as records, in order: a revision or a profile review names is not one. */
+async function recordsAmong(pod, names: readonly string[]): Promise<string[]> {
+  const script = `
+import { openPod } from "cascade-runtime";
+const pod = await openPod(${JSON.stringify(join(app, "pods", pod))});
+try {
+  const names = ${JSON.stringify(names)};
+  console.log(JSON.stringify(names.filter((name) => pod.store.record(name) !== undefined)));
+} finally {
+  await pod.close();
+}
+`;
+  const file = join(app, "stored.mjs");
+  await writeFile(file, script);
+  const { code, out } = await run(execPath, [file]);
+  assert.equal(code, 0, `reading the records of ${pod} failed`);
+  return JSON.parse(out.trim().split(/\r?\n/).at(-1));
+}
+
 /** Every page of a paged store call's items. */
 async function storedAll(call, pod, input = {}) {
   const items = [];
@@ -181,7 +200,10 @@ async function allergiesOf(pod) {
 
 /** The kinds the pod's store counts, each with its entries, those with none left out. */
 async function countedKinds(pod) {
-  const { kinds } = await stored("counts", pod);
+  const kinds: { kind: string; entries: number }[] = await stored(
+    "counts",
+    pod,
+  );
   return new Map(
     kinds
       .filter(({ entries }) => entries > 0)
@@ -863,10 +885,13 @@ const server = await (async () => {
     await page.goto(new URL("/", server.address).href);
     await page.waitForURL((url) => url.pathname === "/pods/alex-rivera/");
     await pageShows(page, server, "alex-rivera", "Alex Rivera");
-    const { items: review } = await stored("review", "alex-rivera");
+    const review: { names: string[] }[] = await stored("review", "alex-rivera");
     assert.deepEqual(
       await linked(page, "record"),
-      review.flatMap(({ names }) => names),
+      await recordsAmong(
+        "alex-rivera",
+        review.flatMap(({ names }) => names),
+      ),
       "To review does not link each record each item names, in order",
     );
 
@@ -1873,7 +1898,7 @@ if (release === undefined) {
           });
           assert.match(
             (await row.first().textContent()) ?? "",
-            /after start.*down.*162.*98\.3/,
+            /after start.*down.*161\.67.*98\.33/,
             "no lab change says the test was lower after the medication was prescribed, with both means",
           );
           const trend = new URL(
