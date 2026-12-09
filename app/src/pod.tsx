@@ -887,6 +887,11 @@ export function PodScreen() {
     return (
       <>
         <h1>{personName(shown.pod, titles)}</h1>
+        {shown.from !== undefined && (
+          <p className={note}>
+            Brought in the record from {hospitalName(shown.from)}.
+          </p>
+        )}
         <StoredPod pod={shown.pod} stored={stored} />
         <BringIn
           empty={records === 0}
