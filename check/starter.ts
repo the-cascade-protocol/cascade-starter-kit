@@ -957,7 +957,7 @@ const server = await (async () => {
     );
     assert.match(
       await readable(page),
-      /\brevisions?\b/,
+      /one revision|\d+ revisions/,
       "a record of penicillin's entry does not show its revisions",
     );
     assert.ok(
