@@ -24,8 +24,11 @@ import {
   ANSWERS_KEPT,
   bringIn,
   called,
+  listed,
+  offered,
   inPlace,
   inputOf,
+  kindsShown,
   KEPT_PLAIN,
   newPod,
   pathsThatShow,
@@ -44,26 +47,17 @@ const SERVED = join(PAGES, "try", "cascade-runtime", "components");
 /** The hub, the front page of the runtime's site, which try/ is a row of. */
 const HUB = "https://reference.cascadeprotocol.org/";
 
+/** The tools every screen offers the model context, and the ops none may name. */
+const TOOLS = await listed();
+
 /** The page's addresses: paths under its base, try/. */
 const AT = {
   home: "try/",
   pod: (pod: string) => `try/pods/${pod}/`,
-  entryLink: (pod: string, id: string) =>
-    `/try/pods/${pod}/entries/${encodeURIComponent(id)}`,
-  code: (code: string) => `/try/tables/?code=${code}`,
   podOf: (url: string) =>
     /\/pods\/([^/]+)\//.exec(new URL(url).pathname)?.[1] ?? null,
-  entryOf: (url: string) => {
-    const id = /\/entries\/([^/]+)$/.exec(new URL(url).pathname)?.[1];
-    return id === undefined ? null : decodeURIComponent(id);
-  },
-  table: (id: string, q: string) => `try/tables/${id}/?q=${q}`,
-  tableOf: (url: string) =>
-    /\/tables\/([^/]+)\//.exec(new URL(url).pathname)?.[1] ?? null,
-  codeOf: (url: string) => new URL(url).searchParams.get("code"),
   classes: (pod: string) => `try/pods/${pod}/classes`,
   kinds: (pod: string, kind: string) => `try/pods/${pod}/kinds?kind=${kind}`,
-  trend: (pod: string, test: string) => `try/pods/${pod}/trend?test=${test}`,
   trendOf: (url: string) => {
     const at = new URL(url);
     const pod = /\/pods\/([^/]+)\/trend$/.exec(at.pathname)?.[1];
@@ -75,21 +69,7 @@ const AT = {
           medication: at.searchParams.get("medication"),
         };
   },
-  links: 'a[href^="/try/"]',
-  entry: (pod: string, id: string) =>
-    `try/pods/${pod}/entries/${encodeURIComponent(id)}`,
   worker: /\/try\/demo-hospital-worker\.js$/,
-  shapeOf: (href: string) => {
-    const at = new URL(href, "http://x/");
-    return [
-      at.pathname
-        .replace(/^\/try\/pods\/[^/]+/, "pods/*")
-        .replace(/^\/try\/tables\/[^/]+/, "tables/*")
-        .replace(/\/entries\/.+$/, "/entries/*")
-        .replace(/^\/try\//, ""),
-      ...[...at.searchParams.keys()].sort(),
-    ].join("?");
-  },
 };
 
 interface Followed {
@@ -193,7 +173,8 @@ interface Joined {
   patients: Map<string, string>;
   held: Map<string, number>;
 }
-/** Tobias Fenn, whom only North holds. */
+/** Rowan Marsh, whom both hospitals hold, and Tobias Fenn, whom only North does. */
+let joined: Joined;
 let tobias: Joined;
 
 /** The demo person with this name, the hospital that holds them (alone, unless `alone` is false), and their patient id there. */
@@ -264,7 +245,9 @@ before(async () => {
   SAMPLE_SLUGS = [...kits.keys()].sort();
   SAMPLE_PODS = SAMPLE_SLUGS.map((slug) => kits.get(slug) ?? slug);
   assert.ok(SAMPLE_SLUGS.length > 0, "samplesToPublish names no sample");
-  tobias = nodeJoin(await loadHospitals(), "Fenn");
+  const demo = await loadHospitals();
+  joined = nodeJoin(demo, "Marsh");
+  tobias = nodeJoin(demo, "Fenn");
   served = await servePages(PAGES);
   browser = await chromium.launch();
 });
@@ -278,9 +261,9 @@ const texts = (page: Page, selector: string): Promise<string[]> =>
   page.$$eval(selector, (found) => found.map((each) => each.textContent ?? ""));
 
 /**
- * What a person waits for on Martin's pages, in ms with the HTTP cache warm, each median at most twice its budget: the
- * store screens' medians on CI (9 December 2026, runtime 3cab416: 804, 442, 1049 and 722 ms), rounded up. CI's runners vary by more than a budget's margin; twice still fails a regression of the size that
- * matters.
+ * What a person waits for on Martin's pages, in ms with the HTTP cache warm, each median of five at most 1.5 times its
+ * budget. On CI with the pinned runtime (9 December 2026, the pin of 9b8ac71) the medians were 372, 227, 316 and 184 ms,
+ * under half of each budget, so a runner slower than CI's usual still passes and a regression that doubles a wait fails.
  */
 const BUDGET_MS = {
   "Martin's pod page, a new load, until its kinds are drawn": 850,
@@ -288,9 +271,11 @@ const BUDGET_MS = {
   "Martin's variants, a new load, until their rows are drawn": 600,
   "Martin's variants, a reload, until their rows are drawn": 400,
 };
-const SAMPLES = 3;
+const SAMPLES = 5;
+/** How far over its budget a median may be. */
+const MARGIN = 1.5;
 
-/** Prints each sample and the median, and fails a median over twice the budget. */
+/** Prints each sample and the median, and fails a median over `MARGIN` times the budget. */
 function withinBudget(
   what: string,
   samples: readonly number[],
@@ -302,8 +287,8 @@ function withinBudget(
     `# ${what}: median ${Math.round(median(samples))} ms, budget ${budget} ms`,
   );
   assert.ok(
-    median(samples) <= 2 * budget,
-    `${what}: median ${Math.round(median(samples))} ms is over twice its budget of ${budget} ms (${samples.map(Math.round).join(", ")})`,
+    median(samples) <= MARGIN * budget,
+    `${what}: median ${Math.round(median(samples))} ms is over ${MARGIN} times its budget of ${budget} ms (${samples.map(Math.round).join(", ")})`,
   );
 }
 
@@ -328,10 +313,6 @@ function recordDraws(): void {
     kind: () =>
       location.search.includes("kind=") &&
       document.querySelector("main tbody tr") !== null,
-    names: () =>
-      (document.querySelector("main")?.textContent ?? "").includes(
-        "split virus",
-      ),
   };
   new MutationObserver(() => {
     for (const [what, seen] of Object.entries(sees))
@@ -470,6 +451,99 @@ async function shownAfter(
     unclaimedProfiles: imported.unclaimedProfiles.length,
     rows: rows.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)),
   };
+}
+
+/** Removes the value kept under `key` in the database `name`, in whichever of its object stores holds one. */
+async function forgetKey(page: Page, name: string, key: string): Promise<void> {
+  await page.evaluate(
+    async ({ name, key }) => {
+      const database = await new Promise<IDBDatabase>((done, failed) => {
+        const opening = indexedDB.open(name);
+        opening.onerror = () => failed(opening.error);
+        opening.onsuccess = () => done(opening.result);
+      });
+      const stores = [...database.objectStoreNames];
+      const transaction = database.transaction(stores, "readwrite");
+      for (const store of stores) transaction.objectStore(store).delete(key);
+      await new Promise<void>((done, failed) => {
+        transaction.onerror = () => failed(transaction.error);
+        transaction.oncomplete = () => done();
+      });
+      database.close();
+    },
+    { name, key },
+  );
+}
+
+/** Makes the encrypted pod for `person` from try/'s home, as the page asks, and gives its six words. */
+async function madeEncrypted(page: Page, person: string): Promise<string[]> {
+  await page.goto(`${served.url}${AT.home}`);
+  await settled(page);
+  await page.click('a[href="#new-pod"]');
+  await page.check("#encrypt-pod");
+  await page.fill('#new-pod input[aria-label="A person\'s name"]', person);
+  await inPlace(page, () =>
+    page.click('#new-pod button:has-text("Make the pod")'),
+  );
+  const words = await page.locator(".words li").allTextContents();
+  await page.fill('input[name="word2"]', words[1]!);
+  await page.fill('input[name="word5"]', words[4]!);
+  await inPlace(page, () =>
+    page.click('button:has-text("Make the encrypted pod")'),
+  );
+  return words;
+}
+
+/** Makes the plain pod for `person` from try/'s home. */
+async function madePlain(page: Page, person: string): Promise<void> {
+  await page.goto(`${served.url}${AT.home}`);
+  await settled(page);
+  await page.click('a[href="#new-pod"]');
+  await page.fill('#new-pod input[aria-label="A person\'s name"]', person);
+  await inPlace(page, () =>
+    page.click('#new-pod button:has-text("Make the pod")'),
+  );
+}
+
+/**
+ * What the pod's page says and what each page it links to inside the pod says, in the order linked and at most `most`
+ * of them, each reached by a click in the page and the pod's page reached again from the sidebar.
+ */
+async function pagesOf(
+  page: Page,
+  pod: string,
+  most = 6,
+): Promise<{ at: string; said: string }[]> {
+  // An import's id and when it started are the pod's own, so two pods that brought in the same record compare without them.
+  const read = async () => {
+    const { pathname, search } = new URL(page.url());
+    return {
+      at: (pathname + search).replace(/(import|record)=[^&]+/g, "$1=…"),
+      said: (await page.locator("main").innerText())
+        .replace(/\s+/g, " ")
+        .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z?/g, "…"),
+    };
+  };
+  const home = `/${AT.pod(pod)}`;
+  const pages = [await read()];
+  const linked = await page
+    .locator("main a:visible")
+    .evaluateAll((anchors) =>
+      anchors.map((anchor) => anchor.getAttribute("href") ?? ""),
+    );
+  const inside = [
+    ...new Set(
+      linked.filter(
+        (href) => href.startsWith(home) && href.length > home.length,
+      ),
+    ),
+  ].slice(0, most);
+  for (const href of inside) {
+    await inPlace(page, () => page.click(`main a[href="${href}"]:visible`));
+    pages.push(await read());
+    await inPlace(page, () => page.click('aside nav a[aria-current="page"]'));
+  }
+  return pages;
 }
 
 /** Every value of every object store of the database `name`, as text, by key. */
@@ -1149,6 +1223,314 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
  * in a popup, picks a patient and allows; the connection's box says what the hospital holds and brings it into the pod.
  */
 describe("Connecting to a demo hospital · Sign in at", () => {
+  test("when a demo person's new pod signs in at both of their hospitals in try/", async (t) => {
+    const { person, patients, held } = joined;
+    const context = await browser.newContext();
+    try {
+      const page = watched(await context.newPage());
+      const said: string[] = [];
+      page.on("console", (message) => said.push(message.text()));
+      const secrets = new Set<string>();
+      page.on("request", (request) => {
+        const bearer = /^Bearer (.+)$/.exec(
+          request.headers().authorization ?? "",
+        );
+        if (bearer?.[1]) secrets.add(bearer[1]);
+      });
+      /** The scope each sign-in popup asked for. */
+      const scopes: string[] = [];
+      const signIn = async (hospital: string, again = false): Promise<Page> => {
+        const popup = await signInAt(page, view.hospitalName(hospital), again);
+        popup.on("framenavigated", (frame) => {
+          const code = new URL(frame.url()).searchParams.get("code");
+          if (code) secrets.add(code);
+        });
+        scopes.push(new URL(popup.url()).searchParams.get("scope") ?? "");
+        return popup;
+      };
+      /** Waits for the connection's box over the pod's page, open, with the pod's page behind it. */
+      const boxed = async (): Promise<void> => {
+        await settled(page);
+        assert.ok(await page.isVisible("#connection"), "the box is not open");
+        assert.equal(await page.textContent("main h1"), person.name);
+      };
+      const failed = async (): Promise<string> => {
+        await boxed();
+        const text =
+          (await page.textContent("#connection .card .detail")) ?? "";
+        await page.goto(page.url().split("#")[0] ?? "");
+        await settled(page);
+        return text;
+      };
+
+      await page.goto(`${served.url}${AT.home}`);
+      await settled(page);
+      await newPod(page, view.familyFirst(person));
+      assert.equal(await page.textContent("main h1"), person.name);
+      await page.waitForFunction(
+        () => navigator.serviceWorker.controller !== null,
+      );
+      await t.test(
+        "serves the hospitals from try/'s own service worker",
+        async () => {
+          assert.match(
+            (await page.evaluate(
+              () => navigator.serviceWorker.controller?.scriptURL,
+            )) ?? "",
+            AT.worker,
+          );
+        },
+      );
+
+      const [north = "", south = ""] = person.at.map(({ name }) => name);
+      const cancelled = await signIn(north);
+      const cancelledCloses = cancelled.waitForEvent("close");
+      await cancelled.click('button[value="cancel"]');
+      await cancelledCloses;
+      await boxed();
+      const cancelledSaid =
+        (await page.textContent("#connection [role=alert]")) ?? "";
+      const again = await signIn(north, true);
+      const againCloses = again.waitForEvent("close");
+      await again.click('button[value="cancel"]');
+      const againSaid = await failed();
+      await againCloses;
+      await t.test(
+        "says the sign-in was cancelled, naming the hospital, when the person cancels",
+        async () => {
+          assert.match(cancelledSaid, /Cascade North.*cancelled/);
+          assert.match(againSaid, /cancel/);
+        },
+      );
+
+      const closed = await signIn(north);
+      await closed.close();
+      const closedSaid = await failed();
+      await t.test(
+        "says the popup was closed when the person closes it",
+        async () => {
+          assert.match(closedSaid, /closed/);
+        },
+      );
+
+      /** What the connection's box said of each hospital, and how many alerts it showed for the first. */
+      const holds: string[][] = [];
+      let alerts = -1;
+      const doings: (string | null)[] = [];
+      const bringings: string[][] = [];
+      const brought: (string | null)[] = [];
+      const boxLeft: boolean[] = [];
+      for (const hospital of [north, south]) {
+        const allowed = await signIn(hospital);
+        await page.evaluate(() => {
+          const frame = document.createElement("iframe");
+          frame.src = `data:text/html,<script>parent.postMessage({ type: "cascade-runtime:signed-in", url: "${location.origin}/try/signed-in.html?code=forged&state=forged" }, "*")</script>`;
+          document.body.append(frame);
+        });
+        await allowAs(page, allowed, patients.get(hospital) ?? "");
+        await boxed();
+        if (hospital === north)
+          alerts = await page.locator("#connection [role=alert]").count();
+        holds.push(
+          (await texts(page, "#connection .card p")).filter((line) =>
+            line.startsWith("What "),
+          ),
+        );
+        await page.evaluate(() => {
+          const seen: string[] = [];
+          Object.assign(globalThis, { bringing: seen });
+          new MutationObserver(() => {
+            const now = document.querySelector("#connection .steps li.now");
+            const text = now?.textContent ?? "";
+            if (text.startsWith("Bringing it in") && seen.at(-1) !== text)
+              seen.push(text);
+          }).observe(document.body, {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          });
+        });
+        await page.click("#connection button:has-text('Bring it into')");
+        doings.push(await page.textContent(".doing:not([hidden])"));
+        // A bring takes 70 s and more in Chromium on CI (#131, step 6 measures it): the second one passed 120 s.
+        await settled(page, 300_000);
+        brought.push(await page.textContent("main .note"));
+        bringings.push(
+          await page.evaluate(
+            () => (globalThis as unknown as { bringing: string[] }).bringing,
+          ),
+        );
+        boxLeft.push((await page.$("#connection")) === null);
+      }
+
+      await t.test("asks for the scope `patient/*.rs`", async () => {
+        assert.equal(scopes.length, 5, "the test saw every sign-in");
+        for (const scope of scopes)
+          assert.ok(
+            scope.split(" ").includes("patient/*.rs"),
+            `the sign-in asks for ${scope}`,
+          );
+      });
+      await t.test(
+        "ignores a signed-in message another frame forges",
+        async () => {
+          assert.equal(alerts, 0, "the box shows a failure");
+        },
+      );
+      await t.test(
+        "says what each hospital holds before it is brought in",
+        async () => {
+          assert.equal(holds.length, 2);
+          for (const lines of holds)
+            assert.ok(lines.length > 0, "the box says nothing it holds");
+        },
+      );
+      await t.test(
+        `says "Bringing the record in…" while it brings`,
+        async () => {
+          assert.deepEqual(doings, [
+            "Bringing the record in…",
+            "Bringing the record in…",
+          ]);
+        },
+      );
+      await t.test(
+        "reports the bring's steps in order: loading the adapter, converting, saving, judging",
+        async () => {
+          // The page follows the connection by asking for its latest state, so a step the bring leaves before the
+          // page asks again is never drawn: the steps it drew are held to the order, not to all four.
+          const steps = [
+            "loading the adapter",
+            "converting",
+            "saving",
+            "judging",
+          ];
+          for (const bringing of bringings) {
+            const drawn = [
+              ...new Set(
+                bringing.flatMap(
+                  (line) => /^Bringing it in: ([a-z ]+)/.exec(line)?.[1] ?? [],
+                ),
+              ),
+            ];
+            assert.ok(drawn.length > 0, bringing.join("\n"));
+            assert.deepEqual(
+              drawn,
+              steps.filter((step) => drawn.includes(step)),
+              bringing.join("\n"),
+            );
+          }
+        },
+      );
+      await t.test(
+        `says "Brought in the record from" the hospital`,
+        async () => {
+          assert.deepEqual(
+            brought,
+            [north, south].map(
+              (hospital) =>
+                `Brought in the record from ${view.hospitalName(hospital)}.`,
+            ),
+          );
+        },
+      );
+      await t.test("closes the connection's box", async () => {
+        assert.deepEqual(boxLeft, [true, true], "the box is still there");
+      });
+      const pod = view.slug(person.name);
+      /** The name and link of each entry the kind's page lists. */
+      const listed = async (kind: string) => {
+        await page.goto(`${served.url}${AT.kinds(pod, kind)}`);
+        await settled(page);
+        return page.$$eval('main table a[href*="entry="]', (links) =>
+          links.map((link) => ({
+            name: (link.textContent ?? "").trim(),
+            href: link.getAttribute("href") ?? "",
+          })),
+        );
+      };
+      const medicines = (await listed("medication")).map(({ name }) => name);
+      await t.test(
+        "joins a brand and its generic into one medication",
+        async () => {
+          assert.equal(
+            medicines.filter((name) => /loratadine/i.test(name)).length,
+            1,
+            `Claritin and loratadine are one medicine, among ${medicines.join("; ")}`,
+          );
+          assert.ok(
+            !medicines.some((name) => /claritin/i.test(name)),
+            "a brand row",
+          );
+        },
+      );
+      const allergies = (await listed("allergy")).map(({ name }) => name);
+      await t.test(
+        "joins the two amoxicillin allergies and leaves penicillin apart",
+        async () => {
+          assert.equal(
+            allergies.filter((name) => /amoxicillin/i.test(name)).length,
+            1,
+            `the two amoxicillin allergies are one, among ${allergies.join("; ")}`,
+          );
+          assert.equal(
+            allergies.length,
+            (held.get("AllergyIntolerance") ?? 0) - 1,
+            `exactly the two amoxicillin allergies join, among ${allergies.join("; ")}`,
+          );
+          assert.ok(
+            allergies.some((name) => /penicillin/i.test(name)) &&
+              !allergies.some(
+                (name) => /penicillin/i.test(name) && /amoxicillin/i.test(name),
+              ),
+            `penicillin stays apart from amoxicillin, among ${allergies.join("; ")}`,
+          );
+        },
+      );
+      await t.test(
+        "never shows a token or an authorization code in the page or the console",
+        async () => {
+          assert.ok(secrets.size >= 2, "the test saw no token or no code");
+          const shown = await page.content();
+          for (const secret of secrets) {
+            assert.ok(
+              !shown.includes(secret),
+              "the page shows a token or a code",
+            );
+            assert.ok(
+              !said.some((line) => line.includes(secret)),
+              "the console shows a token or a code",
+            );
+          }
+        },
+      );
+
+      const hypertension = (await listed("condition")).find(({ name }) =>
+        /hypertension/i.test(name),
+      );
+      assert.ok(hypertension, "no entry of hypertension");
+      await page.goto(new URL(hypertension.href, served.url).href);
+      await settled(page);
+      const imports = new Set(
+        (
+          await page.$$eval('main a[href*="import="]', (links) =>
+            links.map((link) => link.getAttribute("href") ?? ""),
+          )
+        ).map((href) =>
+          new URL(href, "http://link/").searchParams.get("import"),
+        ),
+      );
+      await t.test(
+        "names the import from each hospital on an entry both recorded",
+        async () => {
+          assert.equal(imports.size, 2, [...imports].join(", "));
+        },
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
   test("with a browser where the demo hospitals' service worker cannot run", async (t) => {
     const { person: ines, hospital: north } =
       await demoPatient("Ines Calloway");
@@ -1176,6 +1558,156 @@ describe("Connecting to a demo hospital · Sign in at", () => {
         assert.ok(!said.includes("Sign in again"), said);
         assert.equal(await box.locator("button").count(), 0, said);
       });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("when the patient signed in as is not the pod's person", async (t) => {
+    const { person: rowan } = await demoPatient("Rowan Ellery Marsh", false);
+    const { hospital: north, patient } = await demoPatient(
+      "Odalys Brandt",
+      false,
+    );
+
+    const context = await browser.newContext();
+    try {
+      const page = watched(await context.newPage());
+      await page.goto(`${served.url}${AT.home}`);
+      await settled(page);
+      await newPod(page, view.familyFirst(rowan));
+      await page.waitForFunction(
+        () => navigator.serviceWorker.controller !== null,
+      );
+      await allowAs(
+        page,
+        await signInAt(page, view.hospitalName(north.name)),
+        patient,
+      );
+      await t.test(
+        "warns that the record is the patient's, not the pod's person's",
+        async () => {
+          assert.equal(
+            (await page.textContent("#connection .note.warm"))?.trim(),
+            "This record is Odalys Brandt's, not Rowan Ellery Marsh's.",
+          );
+        },
+      );
+      await t.test("offers only a button that names both", async () => {
+        assert.deepEqual(
+          await page.$$eval("#connection button", (found) =>
+            found.map((each) => each.textContent?.trim()),
+          ),
+          [
+            "Bring Odalys Brandt's records into Rowan Ellery Marsh's pod anyway",
+          ],
+        );
+      });
+      await page.click("#connection button.quiet:has-text('anyway')");
+      await settled(page, 300_000);
+      await t.test("brings the record in from that button", async () => {
+        assert.ok(
+          (await kindsShown(page)).size > 0,
+          "the pod's page shows no record",
+        );
+      });
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+/**
+ * The app compares a lab test's results before and after a medication starts or stops, lists each lab change on the
+ * pod's page, and opens its trend: the results on a chart with the medication's date.
+ */
+describe("Seeing what changed after a medication · find_changes, trend", () => {
+  test("with Ines Calloway's record brought in from North", async (t) => {
+    const {
+      person: ines,
+      hospital: north,
+      patient,
+    } = await demoPatient("Ines Calloway");
+
+    const context = await browser.newContext();
+    try {
+      const page = watched(await context.newPage());
+      await page.goto(`${served.url}${AT.home}`);
+      await settled(page);
+      await newPod(page, view.familyFirst(ines));
+      await page.waitForFunction(
+        () => navigator.serviceWorker.controller !== null,
+      );
+      await allowAs(
+        page,
+        await signInAt(page, view.hospitalName(north.name)),
+        patient,
+      );
+      await bringIn(page);
+
+      const change = page.locator("main table.changes tbody tr", {
+        has: page.locator('a[href*="test=18262-6"]'),
+      });
+      await change.first().waitFor({ timeout: 60_000 });
+      await t.test("lists one lab change of her test 18262-6", async () => {
+        assert.equal(await change.count(), 1);
+      });
+      const said = (await change.innerText()).replace(/\s+/g, " ");
+      await t.test(
+        "says a result was lower after a medication was prescribed",
+        async () => {
+          assert.match(said, /after start .*down/);
+        },
+      );
+      await t.test("gives the two means", async () => {
+        assert.match(said, /162 .*98\.3 .*mg\/dL/);
+      });
+
+      await inPlace(page, () => change.locator("a").first().click());
+      await t.test("opens the trend at its address", async () => {
+        assert.deepEqual(AT.trendOf(page.url()), {
+          pod: "ines-calloway",
+          test: "18262-6",
+          medication: "617310",
+        });
+      });
+      const chart = page.locator("svg.chart.large");
+      await t.test("marks each result on the trend's chart", async () => {
+        assert.equal(await chart.locator("circle.marker").count(), 6);
+      });
+      await t.test("titles the chart as the page's heading", async () => {
+        assert.equal(
+          await chart.locator("title").first().textContent(),
+          await page.textContent("main h1"),
+        );
+      });
+
+      await page.goto(`${served.url}${AT.classes("ines-calloway")}`);
+      await settled(page);
+      await page.waitForFunction(
+        () =>
+          document.querySelector("main h1")?.textContent ===
+          "Medicines by class",
+        undefined,
+        { timeout: 120_000 },
+      );
+      await page.waitForSelector("main .card h2", { timeout: 120_000 });
+      const estrogen = (
+        await page
+          .locator("main .card", {
+            has: page.locator("h2", { hasText: "Estrogen [EPC]" }),
+          })
+          .innerText()
+      ).replace(/\s+/g, " ");
+      await t.test(
+        "puts her estradiol in the class estrogen on the class page",
+        async () => {
+          assert.match(
+            estrogen,
+            /stradiol 1 (mg tablet|MG Oral Tablet) through estradiol/i,
+          );
+        },
+      );
     } finally {
       await context.close();
     }
@@ -1920,6 +2452,136 @@ describe("Keeping the reference tables current in a browser · cascade-runtime.j
  * A page registers tools with `document.modelContext` (WebMCP) so a browser's agent can call them. The app offers its one tool list on every screen, the pod filled in where a pod is shown, and never a tool that calls an operation the list `NEVER` holds.
  */
 describe("Offering the app's tools to a browser's agent · document.modelContext", () => {
+  test("with the entry, classes, panel and table screens of try/", async (t) => {
+    const context = await browser.newContext();
+    await context.addInitScript(recordTools);
+    try {
+      const page = watched(await context.newPage());
+      await page.goto(`${served.url}${AT.pod("alex-rivera")}`);
+      await settled(page);
+      const podFilled = {
+        properties: ["test", "medication"],
+        required: ["test"],
+      };
+      const named = {
+        properties: ["pod", "test", "medication"],
+        required: ["pod", "test"],
+      };
+      /** What each tool call did: its answer, where the app is after it, where it should be, and the tools then offered. */
+      const calls: {
+        name: string;
+        answered: string;
+        ok: boolean;
+        at: string;
+        path: string;
+        offered: string[];
+      }[] = [];
+      /** The input each tool takes, and what it should take, where a pod is shown or not. */
+      const inputs: { name: string; got: unknown; want: unknown }[] = [];
+      const opens = async (
+        name: string,
+        input: object,
+        path: string,
+        takesPod?: boolean,
+      ) => {
+        let answer: object = {};
+        await inPlace(page, async () => {
+          answer = await called(page, name, input, takesPod);
+        });
+        const { pathname, search } = new URL(page.url());
+        calls.push({
+          name,
+          answered: JSON.stringify(answer),
+          ok: "result" in answer,
+          at: pathname + search,
+          path,
+          offered: await offered(page),
+        });
+      };
+
+      await opens("open_classes", {}, "/try/pods/alex-rivera/classes", false);
+      inputs.push({
+        name: "open_trend on the classes screen",
+        got: await inputOf(page, "open_trend", false),
+        want: podFilled,
+      });
+
+      await opens(
+        "open_pod",
+        { pod: "priya-natarajan" },
+        "/try/pods/priya-natarajan/",
+      );
+      await opens(
+        "open_panel",
+        { panel: "24326-1" },
+        "/try/pods/priya-natarajan/panel?panel=24326-1",
+        false,
+      );
+      const panelHeading = (await page.textContent("main h1")) ?? "";
+
+      await opens("open_table", {}, "/try/tables/");
+      inputs.push(
+        {
+          name: "open_trend on the tables screen",
+          got: await inputOf(page, "open_trend", true),
+          want: named,
+        },
+        {
+          name: "open_pod on the tables screen",
+          got: await inputOf(page, "open_pod", true),
+          want: { properties: ["pod"], required: ["pod"] },
+        },
+      );
+
+      await opens(
+        "open_pod",
+        { pod: "priya-natarajan" },
+        "/try/pods/priya-natarajan/",
+      );
+      const labs = await called(
+        page,
+        "list_entries",
+        { kind: "lab-result", limit: 1 },
+        false,
+      );
+      assert.ok("result" in labs, JSON.stringify(labs));
+      const [lab] = (labs.result as { entries: { id: string }[] }).entries;
+      await inPlace(page, async () => {
+        await called(page, "open_entry", { entry: lab!.id }, false);
+      });
+      const entryOpened = new URL(page.url()).searchParams.get("entry");
+      const entryOffered = await offered(page);
+      inputs.push({
+        name: "open_entry on the entry screen",
+        got: await inputOf(page, "open_entry", false),
+        want: { properties: ["entry"], required: ["entry"] },
+      });
+      await t.test("offers the tool list on each screen", async () => {
+        for (const { name, offered: names } of calls)
+          assert.deepEqual(names, TOOLS.names, name);
+        assert.deepEqual(entryOffered, TOOLS.names);
+      });
+      await t.test("fills the pod in only where a pod is shown", async () => {
+        for (const { name, got, want } of inputs)
+          assert.deepEqual(got, want, name);
+      });
+      await t.test(
+        "moves the app, without loading a page, from `open_classes`, `open_entry`, `open_panel`, `open_table` and `open_pod`",
+        async () => {
+          assert.equal(calls.length, 5);
+          for (const { name, answered, ok, at, path } of calls) {
+            assert.ok(ok, answered);
+            assert.equal(at, path, name);
+          }
+          assert.match(panelHeading, /^Your results in/);
+          assert.equal(entryOpened, lab!.id);
+        },
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
   test("when two open tools are called back to back", async (t) => {
     const context = await browser.newContext();
     await context.addInitScript(recordTools);
@@ -2369,6 +3031,102 @@ describe("Encrypting a pod with six words · Encrypt this pod with six words", (
       );
     } finally {
       await context.close();
+    }
+  });
+
+  test("with an encrypted pod and a plain one, each holding Ines Calloway's record brought in", async (t) => {
+    const { hospital: north, patient } = await demoPatient("Ines Calloway");
+    const sealedContext = await browser.newContext();
+    const plainContext = await browser.newContext();
+    try {
+      const sealed = watched(await sealedContext.newPage());
+      const plain = watched(await plainContext.newPage());
+      const words = await madeEncrypted(sealed, "Ines Calloway");
+      await madePlain(plain, "Ines Calloway");
+      await Promise.all(
+        [sealed, plain].map(async (page) => {
+          await page.waitForFunction(
+            () => navigator.serviceWorker.controller !== null,
+          );
+          await allowAs(
+            page,
+            await signInAt(page, view.hospitalName(north.name)),
+            patient,
+          );
+          await bringIn(page);
+        }),
+      );
+
+      const sealedPages = await pagesOf(sealed, "ines-calloway");
+      await t.test("shows the same pages as the plain pod", async () => {
+        assert.ok(sealedPages.length > 1, "the pod's page links to no page");
+        assert.deepEqual(sealedPages, await pagesOf(plain, "ines-calloway"));
+      });
+
+      const databases = new Map<string, { key: string; text: string }[]>();
+      for (const database of [
+        "cascade-pod:ines-calloway",
+        "cascade-answers:ines-calloway",
+      ])
+        databases.set(database, await storedIn(sealed, database));
+      await t.test(
+        "keeps no kind, title or place in any key, and no record in any value",
+        () => {
+          for (const [database, stored] of databases) {
+            const keys = stored.map(({ key }) => key);
+            const pod = database.startsWith("cascade-pod:");
+            if (pod)
+              assert.ok(keys.length > 5, `${keys.length} keys hold the record`);
+            assert.deepEqual(
+              pathsThatShow(keys, pod ? KEPT_PLAIN : ANSWERS_KEPT),
+              [],
+              `${database} keys a value by what it holds`,
+            );
+            for (const { key, text } of stored) {
+              if (KEPT_PLAIN.includes(key)) continue;
+              for (const readable of ["@prefix", "Calloway", "Ines"])
+                assert.equal(text.includes(readable), false, `${key}`);
+            }
+          }
+        },
+      );
+
+      const [gone] = (databases.get("cascade-pod:ines-calloway") ?? [])
+        .map(({ key }) => key)
+        .filter((key) => !KEPT_PLAIN.includes(key));
+      await forgetKey(sealed, "cascade-pod:ines-calloway", gone!);
+      await sealed.goto(`${served.url}${AT.pod("ines-calloway")}`);
+      await settled(sealed);
+      await sealed.fill('input[name="password"]', words.join(" "));
+      await inPlace(sealed, () =>
+        sealed.click('button:has-text("Open this pod")'),
+      );
+      const said = ((await sealed.textContent("main")) ?? "").replace(
+        /\s+/g,
+        " ",
+      );
+      await t.test(
+        "says in words that the pod was changed outside the app and to restore it from a copy, when a value of it is gone",
+        () => {
+          assert.match(
+            said,
+            /changed outside the app.*Restore the pod from a copy/,
+          );
+        },
+      );
+      await t.test(
+        "shows no outcome string and no stack, and asks for no words again",
+        async () => {
+          assert.doesNotMatch(said, /outside the runtime|Unopened|\bat .*:\d+/);
+          assert.equal(
+            await sealed.locator('input[name="password"]').count(),
+            0,
+          );
+        },
+      );
+    } finally {
+      await sealedContext.close();
+      await plainContext.close();
     }
   });
 });
