@@ -1,5 +1,5 @@
 // The MCP server over the app's pods: what `mcp.ts` serves on stdio. A client such as Claude Desktop or VS Code lists
-// the pods, asks the curated questions and runs the analytics of `cascade-runtime` (`changeTools`). It offers the free
+// the pods, reads their entries through the store's calls and runs the analytics of `cascade-runtime` (`changeTools`). It offers the free
 // reads of `TOOLS` of `cascade-runtime/app`: an MCP client never moves the app, and never writes.
 import console from "node:console";
 import { readFile } from "node:fs/promises";
@@ -8,8 +8,6 @@ import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { Refusal } from "cascade-runtime";
 import { type Door, type PodApi, TOOLS } from "cascade-runtime/app";
 import { type ToolInput, withPod } from "cascade-runtime/tools";
-
-export { DEFAULT_ROWS, MAXIMUM_ROWS, QUESTIONS } from "cascade-runtime/tools";
 
 export const WARNING =
   "A hosted client (Claude Desktop, VS Code with a hosted model, any chat service) sends what these tools return to its provider. The example and story pods are made up; a person's own pod is theirs to decide about before it is asked here.";
