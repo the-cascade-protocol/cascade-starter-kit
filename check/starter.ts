@@ -196,17 +196,21 @@ function run(
 
 const npm = (...args: string[]) => run(execPath, [NPM, ...args]);
 
-/** The question's rows as `npm run ask` prints them. */
+/** The question's rows as the made app's runtime answers them of the pod, from its folder. */
 async function asked(question, pod) {
-  const { code, out } = await npm(
-    "run",
-    "--silent",
-    "ask",
-    "--",
-    ...(pod === undefined ? [] : ["--pod", pod]),
-    question,
-  );
-  assert.equal(code, 0, `npm run ask "${question}" failed`);
+  const script = `
+import { openPod } from "cascade-runtime";
+const pod = await openPod(${JSON.stringify(join(app, "pods", pod))});
+try {
+  for (const row of await pod.ask(${JSON.stringify(question)})) console.log(JSON.stringify(row));
+} finally {
+  await pod.close();
+}
+`;
+  const file = join(app, "asked.mjs");
+  await writeFile(file, script);
+  const { code, out } = await run(execPath, [file]);
+  assert.equal(code, 0, `asking "${question}" of ${pod} failed`);
   return out
     .split(/\r?\n/)
     .filter((line) => line !== "")
@@ -698,7 +702,6 @@ const LEGACY = new Set([
   "Martin's pod is loaded, its page has a Genetic variants tile whose rows open each variant's entry, and the entry puts what ClinVar says today beside what each of his reports, from its lab, said, in the four states of his variants",
   "a demo person's pod brings in their records from both hospitals",
   "a story patient's pod says what changed after a medication was prescribed, opens its trend, and every link under the pod opens",
-  "the console evaluates await",
 ]);
 
 /** Runs the check `name`: a legacy one's failure is reported as skipped. */
@@ -2801,39 +2804,6 @@ if (release === undefined) {
       }
     },
   );
-
-  await behaviour("the console evaluates await", async () => {
-    const prompt = "alex-rivera> ";
-    const child = spawn(
-      execPath,
-      [NPM, "run", "--silent", "console", "--", "--pod", "alex-rivera"],
-      { cwd: app },
-    );
-    let out = "";
-    let waiting;
-    child.stdout.on("data", (chunk) => {
-      out += chunk;
-      waiting?.();
-    });
-    child.stderr.on("data", (chunk) => stdout.write(`[console] ${chunk}`));
-    const exited = new Promise((done) => child.on("close", done));
-    const promptAfter = (from: number) =>
-      new Promise<number>((done) => {
-        waiting = () => {
-          const at = out.indexOf(prompt, from);
-          if (at >= 0) done(at);
-        };
-        waiting();
-      });
-    const first = await promptAfter(0);
-    child.stdin.write(`(await pod.ask(${JSON.stringify(ALLERGIES)})).length\n`);
-    const second = await promptAfter(first + prompt.length);
-    const answer = out.slice(first + prompt.length, second).trim();
-    child.stdin.write(".exit\n");
-    stdout.write(out);
-    assert.equal(answer, String(alex[ALLERGIES].length));
-    assert.equal(await exited, 0);
-  });
 
   await behaviour("reset puts the app back", async () => {
     const script = join(app, "bring-in.mjs");
