@@ -14,6 +14,7 @@ import {
   openPod,
   type Pod,
   pullFiles,
+  type Row,
   textRow,
   timelineIn,
 } from "cascade-runtime";
@@ -68,11 +69,10 @@ type Api = {
   close(): Promise<void>;
 };
 type Schema = { properties?: Record<string, unknown> };
-const { changeSaid, entryId, HISTORY, NEVER, TOOLS } =
+const { changeSaid, entryId, NEVER, TOOLS } =
   (await import("cascade-runtime/app")) as unknown as {
     changeSaid: (finding: unknown, about: Map<string, unknown>) => string;
     entryId: (entry: string) => string;
-    HISTORY: string;
     NEVER: { op: string; with?: string }[];
     TOOLS: {
       name: string;
@@ -106,9 +106,9 @@ function apiOverStatin(): Promise<Api> {
     );
     assert.equal(imported.refused, undefined);
     pods.set(STATIN, statin);
-    const atorvastatin = timelineIn(await statin.ask(HISTORY)).find(
-      ({ notation }) => notation === "617310",
-    )!.code;
+    const atorvastatin = timelineIn(
+      statin.store!.medicationHistory!() as never,
+    ).find(({ notation }) => notation === "617310")!.code;
     return appPodApi<Api>({
       pods: {
         names: async () => [...pods.keys()],
@@ -371,7 +371,7 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
         finding.view,
         `/pods/${STATIN}/trend?test=18262-6&medication=617310`,
       );
-      const lab = await pods.get(STATIN)!.ask("pod/My lab results");
+      const lab = pods.get(STATIN)!.store!.labResults!() as unknown as Row[];
       const entries = new Set(lab.map((row) => entryId(textRow(row).entry!)));
       for (const each of findings) {
         assert.match(

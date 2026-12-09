@@ -320,9 +320,6 @@ const podNames = async (): Promise<string[]> =>
     }
   ).pods.map(({ name }) => name);
 
-/** How long a sign-in is given to reach Bring it in: a pod's first takes the reference tables into its store. */
-const SIGNED_IN_MS = 120_000;
-
 /** Opens the pod's page, finds Cascade North, signs in as Ines Calloway and waits for the connection's box. */
 
 async function signedInAsInes(page: Page, origin: string, pod: string) {
@@ -336,10 +333,7 @@ async function signedInAsInes(page: Page, origin: string, pod: string) {
   await page.getByLabel("Calloway, Ines").check();
   await page.getByRole("button", { name: "Allow" }).click();
   const box = page.locator("#connection");
-  // A pod's first sign-in takes the reference tables into its store first, which can take a minute on CI.
-  await box
-    .getByRole("button", { name: /^Bring / })
-    .waitFor({ timeout: SIGNED_IN_MS });
+  await box.getByRole("button", { name: /^Bring / }).waitFor();
   return box;
 }
 
@@ -1135,9 +1129,13 @@ describe("Connecting to a demo hospital · Sign in at", () => {
       },
     );
     await signIn.click();
+    const allowed = Date.now();
     await allow.click();
     const bring = page.getByRole("button", { name: /^Bring it into / });
-    await bring.waitFor({ timeout: SIGNED_IN_MS });
+    await bring.waitFor({ timeout: 30_000 });
+    t.diagnostic(
+      `the sign-in reached Bring it in ${((Date.now() - allowed) / 1000).toFixed(1)} s after Allow`,
+    );
     await t.test(
       "moves on by itself to Bring it in, on the app's own address",
       async () => {
