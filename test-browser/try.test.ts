@@ -1049,7 +1049,10 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
         const { openPod } = (await import(
           "cascade-runtime" as string
         )) as typeof import("cascade-runtime");
-        (globalThis as unknown as { pod: Pod }).pod = await openPod();
+        // The browser's openPod keeps a store when `store` is true.
+        (globalThis as unknown as { pod: Pod }).pod = await openPod(undefined, {
+          store: true,
+        } as never);
       });
 
       /** Where the page reads the module of each adapter the app follows: its folder among the components, by its commit. */
