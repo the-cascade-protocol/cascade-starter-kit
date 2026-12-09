@@ -8,7 +8,6 @@ import { replayKit } from "cascade-runtime/fixtures";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { podServer } from "../mcp-server.ts";
 import { trendUrl } from "../pods.ts";
-import { SECTIONS } from "../said.ts";
 
 let folder: string;
 let api: ReturnType<typeof podApi>;
@@ -19,9 +18,7 @@ beforeAll(async () => {
   await replayKit("alex-rivera", join(folder, "alex-rivera"), {
     through: "E2",
   });
-  api = podApi(nodeHost({ folder, opensEncrypted: false }), {
-    sections: SECTIONS,
-  });
+  api = podApi(nodeHost({ folder, opensEncrypted: false }));
   const [toServer, toClient] = InMemoryTransport.createLinkedPair();
   await podServer(api, { viewOf: trendUrl }).build().connect(toServer);
   client = new Client({ name: "test", version: "0.0.0" });

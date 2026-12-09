@@ -18,12 +18,12 @@ const app = await import(new URL("../../app/said.ts", import.meta.url).href);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const said: Record<string, any> = { ...runtime, ...app };
 
-/** PodApi as the app builds it, over the app's tiles: how a test builds one, so none leaves them out. */
+/** PodApi as the app builds it: how a test builds one. */
 export type AppPodApi = ReturnType<typeof runtime.podApi>;
 export function appPodApi(host: object): AppPodApi;
 export function appPodApi<Api>(host: object): Api;
 export function appPodApi(host: object): unknown {
-  return runtime.podApi(host as never, { sections: app.SECTIONS });
+  return runtime.podApi(host as never);
 }
 
 export const GROUPS = {

@@ -30,7 +30,6 @@ import {
   worldDate,
 } from "@the-cascade-protocol/sandbox/web";
 import { addresses } from "../../addresses.ts";
-import { SECTIONS } from "../../said.ts";
 import type { Host, PodApi } from "../api.tsx";
 
 const BASE = new URL(import.meta.env.BASE_URL, location.href);
@@ -93,8 +92,6 @@ const samples = (document.body.dataset.samples ?? "")
 
 const browser = browserHost({
   samples: { names: samples, at: new URL("../", BASE) },
-  // Each pod keeps a store beside it, in IndexedDB, which the pod's page and its lists read (#1124).
-  store: true,
   busy: pageBusy,
   world: {
     get: () => worldDate(WORKER).catch(() => undefined),
@@ -152,7 +149,7 @@ function named<T extends object>(api: T): T {
   ) as T;
 }
 
-const inPage = named(podApi(browser, { sections: SECTIONS }));
+const inPage = named(podApi(browser));
 
 /** PodApi in the page, with Delete all data noted in this browser's storage and a pod made or a reset forgetting it. */
 const api: PodApi = idleCounted({

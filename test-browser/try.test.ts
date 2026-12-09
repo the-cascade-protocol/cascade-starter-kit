@@ -21,7 +21,6 @@ import { type Served, servePages } from "../try/build/serve.js";
 import { importClaimingEveryProfile } from "../test/claiming.js";
 import {
   allowAs,
-  ANSWERS_KEPT,
   bringIn,
   called,
   listed,
@@ -431,10 +430,8 @@ async function shownAfter(
 ): Promise<After> {
   const rows: string[][] = [];
   for (const list of questions) {
-    const { entries } = pod.store!.entries!({ ...list, limit: 500 }) as {
-      entries: Record<string, unknown>[];
-    };
-    for (const entry of entries)
+    const { items } = pod.store!.entries({ ...list, limit: 500 });
+    for (const entry of items)
       rows.push([
         `${list.kind} ${list.status}`,
         ...Object.entries(entry)
@@ -795,8 +792,8 @@ describe("Opening try/ for the first time · try/", () => {
 });
 
 /**
- * Each pod and its kept answers are a database in the browser, `cascade-pod:<name>` and `cascade-answers:<name>`,
- * so they are there on the next visit. File, Delete all data removes them; File, Reset all data brings the samples
+ * Each pod is a database in the browser, `cascade-pod:<name>`, with what is kept beside it at its root, so it is
+ * there on the next visit. File, Delete all data removes them; File, Reset all data brings the samples
  * back.
  */
 describe("Keeping pods in the browser · indexedDB", () => {
@@ -1109,10 +1106,7 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
         const { openPod } = (await import(
           "cascade-runtime" as string
         )) as typeof import("cascade-runtime");
-        // The browser's openPod keeps a store when `store` is true.
-        (globalThis as unknown as { pod: Pod }).pod = await openPod(undefined, {
-          store: true,
-        } as never);
+        (globalThis as unknown as { pod: Pod }).pod = await openPod();
       });
 
       /** Where the page reads the module of each adapter the app follows: its folder among the components, by its commit. */
@@ -2545,7 +2539,7 @@ describe("Offering the app's tools to a browser's agent · document.modelContext
         false,
       );
       assert.ok("result" in labs, JSON.stringify(labs));
-      const [lab] = (labs.result as { entries: { id: string }[] }).entries;
+      const [lab] = (labs.result as { items: { id: string }[] }).items;
       await inPlace(page, async () => {
         await called(page, "open_entry", { entry: lab!.id }, false);
       });
@@ -2930,25 +2924,17 @@ describe("Encrypting a pod with six words · Encrypt this pod with six words", (
         database: string;
         stored: { key: string; text: string }[];
       }[] = [];
-      for (const database of [
-        "cascade-pod:grace-hopper",
-        "cascade-answers:grace-hopper",
-      ]) {
+      for (const database of ["cascade-pod:grace-hopper"]) {
         const stored = await storedIn(page, database);
         assert.ok(stored.length > 0, `${database} holds values`);
         databases.push({ database, stored });
       }
       await t.test(
-        "keeps nothing readable, and no kind or place in a key, in the pod's database or its answers'",
+        "keeps nothing readable, and no kind or place in a key, in the pod's database",
         async () => {
           for (const { database, stored } of databases) {
             assert.deepEqual(
-              pathsThatShow(
-                stored.map(({ key }) => key),
-                database.startsWith("cascade-answers:")
-                  ? ANSWERS_KEPT
-                  : KEPT_PLAIN,
-              ),
+              pathsThatShow(stored.map(({ key }) => key)),
               [],
               `${database} keys a value by what it holds`,
             );
@@ -3064,21 +3050,16 @@ describe("Encrypting a pod with six words · Encrypt this pod with six words", (
       });
 
       const databases = new Map<string, { key: string; text: string }[]>();
-      for (const database of [
-        "cascade-pod:ines-calloway",
-        "cascade-answers:ines-calloway",
-      ])
+      for (const database of ["cascade-pod:ines-calloway"])
         databases.set(database, await storedIn(sealed, database));
       await t.test(
         "keeps no kind, title or place in any key, and no record in any value",
         () => {
           for (const [database, stored] of databases) {
             const keys = stored.map(({ key }) => key);
-            const pod = database.startsWith("cascade-pod:");
-            if (pod)
-              assert.ok(keys.length > 5, `${keys.length} keys hold the record`);
+            assert.ok(keys.length > 5, `${keys.length} keys hold the record`);
             assert.deepEqual(
-              pathsThatShow(keys, pod ? KEPT_PLAIN : ANSWERS_KEPT),
+              pathsThatShow(keys),
               [],
               `${database} keys a value by what it holds`,
             );
