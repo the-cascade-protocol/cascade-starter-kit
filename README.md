@@ -38,7 +38,7 @@ handler and the one list of tools a model reaches, with consent tiers.
 ## The base and the add-ons
 
 The base is the UI, both hosts, the sample patients, the demo hospital, the
-tool list with WebMCP, `npm run ask` and `npm test`. An add-on is a folder of
+tool list with WebMCP and `npm test`. An add-on is a folder of
 `add-ons/` whose `registry-item.json` has
 [shadcn's registry-item shape](https://ui.shadcn.com/schema/registry-item.json):
 its files (`path` from `add-ons/`, `target` in the app), its exactly pinned

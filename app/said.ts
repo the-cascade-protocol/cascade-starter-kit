@@ -3,25 +3,16 @@
 // tiles are handed to it (`podApi(host, { sections: SECTIONS })`), so a tile changed here is followed there.
 
 import {
-  type Abouts,
-  type Answers,
-  changeNames,
   type Column as ShownColumn,
   compare,
   day,
-  type Finding,
-  HISTORY,
   LABS,
   listed,
-  medicationDay,
   personName,
   rounded,
-  rowsOf,
   type Section as ShownSection,
   type SectionRow,
   variantRows,
-  type VariantsSaid,
-  worthALook,
 } from "cascade-runtime/app";
 import { terms } from "cascade-runtime/terms";
 
@@ -399,42 +390,22 @@ export function firstQuestion(
     : undefined;
 }
 
-/** The most questions an empty chat offers. */
-const SUGGESTED = 4;
-
 /**
- * The questions an empty chat offers, as texts: at most `SUGGESTED`, in a fixed order, the same for the same input,
- * and each only when the pod holds what answers it. First "Find anything interesting in this pod", when What changed
- * has a change or Worth a look has a line (`worth_a_look` gives the lines); then, for each change shown, strongest first, "Did <test> change after
- * <medication> started?" (or "was prescribed", or "stopped", as `medicationDay` says), named as its card names them; last "Which medications have I stopped?", when a
- * medication of the history has an end date. The changes make room for the other two. `answers` holds the rows of each
- * question the tiles ask, by question, and `changes`, `about` and `said` are as `podPage` takes them.
+ * The questions an empty chat offers, as texts, in a fixed order, each only when the pod holds what answers it: "Find
+ * anything interesting in this pod" when it holds any entry, "What are my active medications?" and "Which medications
+ * have I stopped?" when it holds medications. `kinds` is what the store counts of each kind (#1124).
  */
 export function suggestedQuestions(
-  answers: Answers,
-  {
-    changes = [],
-    about = new Map(),
-    said,
-  }: { changes?: readonly Finding[]; about?: Abouts; said?: VariantsSaid },
+  kinds: readonly { readonly kind: string; readonly entries: number }[],
 ): string[] {
-  const shown = changes.filter(
-    ({ direction }) => direction !== "not enough results",
-  );
-  const first =
-    shown.length > 0 || worthALook(answers, about, said, SECTIONS).length > 0
-      ? ["Find anything interesting in this pod"]
-      : [];
-  const last = rowsOf(answers, HISTORY).some((row) => row.ended)
-    ? ["Which medications have I stopped?"]
-    : [];
-  const changed = [
-    ...new Set(
-      shown.map((finding) => {
-        const names = changeNames(finding, about);
-        return `Did ${names.test} change after ${names.medication} ${medicationDay(finding).said}?`;
-      }),
-    ),
-  ].slice(0, SUGGESTED - first.length - last.length);
-  return [...first, ...changed, ...last];
+  const has = (kind?: string) =>
+    kinds.some(
+      (each) => (kind === undefined || each.kind === kind) && each.entries > 0,
+    );
+  return [
+    ...(has() ? ["Find anything interesting in this pod"] : []),
+    ...(has("medication")
+      ? ["What are my active medications?", "Which medications have I stopped?"]
+      : []),
+  ];
 }

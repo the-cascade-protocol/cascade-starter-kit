@@ -20,9 +20,7 @@
     "pod:new": "node pod.ts new",
     "pod:reset": "node pod.ts reset",
     "kit:export": "node kit.ts",
-    "patient:add": "node patient.ts",
-    "ask": "node ask.ts",
-    "console": "node console.ts"
+    "patient:add": "node patient.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.3",

@@ -19,7 +19,7 @@ import {
   validateUIMessages,
 } from "ai";
 import { checkInput, type InputSchema, Refusal } from "cascade-runtime";
-import { CHANGED, changeSaid, entryId, maps, TOOLS } from "cascade-runtime/app";
+import { CHANGED, changeSaid, entryId, TOOLS } from "cascade-runtime/app";
 import { withPod } from "cascade-runtime/tools";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -194,13 +194,10 @@ export function chatTools(api: PodApi): ToolSet {
             ...offered,
             execute: (input) =>
               running(async () => {
-                const [{ value, found }, said] = await Promise.all([
-                  findings(api, input, { address: ADDRESS }),
-                  api.said({ pod: input.pod } as never),
-                ]);
-                const { about } = maps(said as never) as {
-                  about: Map<string, unknown>;
-                };
+                const { value, found } = await findings(api, input, {
+                  address: ADDRESS,
+                });
+                const about = new Map<string, unknown>();
                 return value.map((finding) => {
                   const whole = found.find(({ key }) => key === finding.key)!;
                   return {

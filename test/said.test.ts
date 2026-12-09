@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
-import {
-  closeStoryPods,
-  HISTORY,
-  LABS,
-  REVIEW,
-  said,
-  storyPods,
-} from "./fixtures.js";
+import { after, describe, it } from "node:test";
+import { closeStoryPods, LABS, said } from "./fixtures.js";
 
 after(closeStoryPods);
 
@@ -111,98 +104,36 @@ describe("Questions the chat offers before a person types · firstQuestion(), su
     });
   });
 
-  describe("suggestedQuestions(answers, { changes })", () => {
-    const change = (n: number, dateIs: string) => ({
-      kind: dateIs === "end of use" ? "after stop" : "after start",
-      direction: "down",
-      test: { code: `t${n}`, name: `Test ${n}` },
-      medication: { code: `m${n}`, name: `Drug ${n}`, dateIs },
-    });
+  describe("suggestedQuestions(kinds)", () => {
     const FIRST = "Find anything interesting in this pod";
-    let ines: string[];
-    let finding: { test: { name: string }; medication: { name: string } };
-    const many = said.suggestedQuestions(
-      { [HISTORY]: [{ medication: "Drug 1", ended: "2024-05-01" }] },
-      {
-        changes: [
-          change(1, "start of use"),
-          change(2, "end of use"),
-          change(3, "start of use"),
-          change(4, "start of use"),
-          change(5, "start of use"),
-        ],
-      },
-    ) as string[];
-    before(async () => {
-      const story = (await storyPods()).get("story-statin")!;
-      finding = story.changes[0] as unknown as typeof finding;
-      ines = said.suggestedQuestions(story.answers, {
-        changes: story.changes,
-      }) as string[];
-    });
 
-    it("offers `Find anything interesting in this pod` first when the pod has a lab change", () => {
-      assert.equal(ines[0], FIRST);
-    });
-
-    it("offers it too for a pod with a Worth a look line and no lab change", () => {
+    it("offers `Find anything interesting in this pod` when the pod holds any entry", () => {
       assert.deepEqual(
-        said.suggestedQuestions(
-          {
-            [HISTORY]: [],
-            [LABS]: [],
-            [REVIEW]: [
-              { entry: "e1", needs: "judged different, still joined" },
-            ],
-          },
-          { changes: [] },
-        ),
+        said.suggestedQuestions([{ kind: "allergy", entries: 2 }]),
         [FIRST],
       );
     });
 
-    it("offers a question for each lab change, with its test and medication as the pod's screen names them", () => {
-      assert.equal(
-        ines[1],
-        `Did ${finding.test.name} change after ${finding.medication.name} was prescribed?`,
+    it("offers the two medication questions after it when the pod holds medications", () => {
+      assert.deepEqual(
+        said.suggestedQuestions([
+          { kind: "allergy", entries: 0 },
+          { kind: "medication", entries: 3 },
+        ]),
+        [
+          FIRST,
+          "What are my active medications?",
+          "Which medications have I stopped?",
+        ],
       );
     });
 
-    it("ends that question `was prescribed`, `started` or `stopped`, by the day the change is counted from", () => {
-      assert.match(ines[1]!, / was prescribed\?$/);
-      assert.equal(many[1], "Did Test 1 change after Drug 1 started?");
-      assert.equal(many[2], "Did Test 2 change after Drug 2 stopped?");
-    });
-
-    it("offers `Which medications have I stopped?` last when a medication of the history has an end date", () => {
-      assert.equal(many.at(-1), "Which medications have I stopped?");
-    });
-
-    it("offers four at most, the first and the last keeping their places", () => {
-      assert.deepEqual(many, [
-        FIRST,
-        "Did Test 1 change after Drug 1 started?",
-        "Did Test 2 change after Drug 2 stopped?",
-        "Which medications have I stopped?",
-      ]);
-    });
-
-    it("offers no question for a change with not enough results", () => {
+    it("offers none for a pod with no entry", () => {
       assert.deepEqual(
-        said.suggestedQuestions(
-          {},
-          {
-            changes: [
-              { ...change(5, "start of use"), direction: "not enough results" },
-            ],
-          },
-        ),
+        said.suggestedQuestions([{ kind: "medication", entries: 0 }]),
         [],
       );
-    });
-
-    it("offers none for a pod with nothing to ask about", () => {
-      assert.deepEqual(said.suggestedQuestions({}, { changes: [] }), []);
+      assert.deepEqual(said.suggestedQuestions([]), []);
     });
   });
 });

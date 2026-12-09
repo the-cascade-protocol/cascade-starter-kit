@@ -47,30 +47,18 @@ samples into the browser, which then keeps its pods itself; the pods in `pods/`
 are not used, and there is no chat.
 
 The pods are on the left, named as their
-people. A pod's page reads as that person's health record: how many records,
-from which places; what is worth a look, such as two hospitals disagreeing on
-how severe an allergy is, or a genetic report that differs from ClinVar today,
-each linking to its entry; and a tile for
-each kind of record, which opens a table you can sort by a heading and filter.
+people. A pod's page reads as that person's health record from the pod's store:
+how many entries of each kind, each opening a table of them, and what is to review.
 "+ New pod" makes a pod for anyone by name, or for one of the demo hospitals'
 made-up patients in one click. Tick "Encrypt this pod with six words" there and the app
 shows six words, asks for the second and the fifth, and only then makes the pod with
 every file sealed; after a restart the pod's page asks for the words. The words
-are the only way in and cannot be recovered. `npm run ask` and `npm run console`
-do not open an encrypted pod: they say so in one line.
+are the only way in and cannot be recovered.
 
-Under what is worth a look, a pod with medication history and lab results has
-"What changed": for each test whose results differ before and after a
-medication started or stopped, a card with the two means, a small chart, the
-results behind it and "Open the trend", a chart of that test over time with the
-medication's start and stop dashed across it, at
+A pod with medication history and lab results has a trend for each test, a chart
+of that test over time with the medication's start and stop dashed across it, at
 `/pods/<name>/trend?test=<LOINC>&medication=<RxNorm>`. It states what changed
-after what, never why. A pod brought in more than once also says where that
-comes from: the imports in order, with their source and retrieved date, and the
-medication's earlier and later version. Alex's, Priya's and Martin's pods hold too little to show a card.
-Ines Calloway, a made-up patient at Cascade North, does: her LDL is lower after
-atorvastatin started. "+ New pod", Ines Calloway, "Sign in at Cascade North" and
-"Bring it into … pod" make that pod.
+after what, never why.
 
 The server answers on `127.0.0.1` only, at the port in `PORT`, or 3000. It sees
 a pod loaded while it runs; after `pod:reset` of a pod it has shown, restart it.

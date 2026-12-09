@@ -94,11 +94,9 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { HostProvider } from "./api.tsx";
 import { AskProvider } from "./ask.tsx";
 import { ClassesPage } from "./classes.tsx";
-import { EntryPage } from "./entry.tsx";
 import { PanelPage } from "./panel.tsx";
-import { PodPage } from "./pod.tsx";
 import { TrendPage } from "./trend.tsx";
-const pages = { ClassesPage, EntryPage, PanelPage, PodPage, TrendPage };
+const pages = { ClassesPage, PanelPage, TrendPage };
 const host = { api: {}, about: {}, samples: [] };
 export const markup = (page, props, { ask = false } = {}) =>
   renderToStaticMarkup(
@@ -123,7 +121,7 @@ export const markup = (page, props, { ask = false } = {}) =>
  * as it draws once the chat names a model.
  */
 export type Markup = (
-  page: "ClassesPage" | "EntryPage" | "PanelPage" | "PodPage" | "TrendPage",
+  page: "ClassesPage" | "PanelPage" | "TrendPage",
   props: object,
   options?: { ask?: boolean },
 ) => string;

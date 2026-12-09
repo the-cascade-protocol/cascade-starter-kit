@@ -27,14 +27,7 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import {
-  maps,
-  type Abouts,
-  type Answers,
-  type Finding as Changed,
-  type PageToolInput,
-  type VariantsSaid,
-} from "cascade-runtime/app";
+import { type PageToolInput } from "cascade-runtime/app";
 import { firstQuestion, suggestedQuestions } from "../../said.ts";
 import { routed, useAddress } from "../address.tsx";
 import { type ChatModel, useHost } from "../api.tsx";
@@ -498,23 +491,10 @@ function usePodChat(pod: string) {
       if (!live) return;
       setSealed({ pod, sealed: encrypted });
       if (locked !== undefined) return;
-      const [{ answers, changes }, said] = await Promise.all([
-        api.answers({ pod }),
-        api.said({ pod }),
-      ]);
-      const { about, said: variants } = maps(said) as {
-        about?: Abouts;
-        said?: VariantsSaid;
+      const { kinds } = (await api.counts({ pod })) as {
+        kinds: { kind: string; entries: number }[];
       };
-      if (live)
-        setOffered({
-          pod,
-          said: suggestedQuestions(answers as Answers, {
-            changes: changes as readonly Changed[],
-            ...(about === undefined ? {} : { about }),
-            ...(variants === undefined ? {} : { said: variants }),
-          }),
-        });
+      if (live) setOffered({ pod, said: suggestedQuestions(kinds) });
     })().catch(() => {
       if (live)
         setSealed((now) => (now?.pod === pod ? now : { pod, sealed: true }));
