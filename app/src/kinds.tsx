@@ -601,6 +601,8 @@ function Kinds({ pod, kinds }: { pod: string; kinds: readonly KindCount[] }) {
 export interface Stored {
   readonly kinds: readonly KindCount[];
   readonly review: readonly ReviewListed[];
+  /** The names review gives that are records the record page opens: a revision or a profile it names is not. */
+  readonly opens: readonly string[];
   readonly imports: readonly ImportListed[];
   readonly changes: readonly LabChangeListed[];
   readonly agreement: readonly AgreementRow[];
@@ -636,7 +638,8 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
     rows: [],
     said: { said: [] },
   };
-  const [changes, agreement] = await Promise.all([
+  const named = [...new Set(review.items.flatMap(({ names }) => names))];
+  const [changes, agreement, opens] = await Promise.all([
     holds("medication") && holds("lab-result")
       ? api
           .tool({ pod, tool: "find_changes" })
@@ -665,11 +668,20 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
             return none;
           })
       : none,
+    Promise.all(
+      named.map((record) =>
+        api.record({ pod, record }).then(
+          () => [record],
+          () => [],
+        ),
+      ),
+    ).then((found) => found.flat()),
   ]);
   if (agreement.said.failed !== undefined) failed.push(agreement.said.failed);
   return {
     kinds: counts.kinds,
     review: review.items,
+    opens,
     imports: imports.items,
     changes: changes.filter(
       ({ direction }) => direction !== "not enough results",
@@ -678,6 +690,33 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
     said: agreement.said.said,
     failed,
   };
+}
+
+/** The records a review item names, each linking its record page; the revisions and profiles it names, counted. */
+function ReviewNames({
+  pod,
+  names,
+  opens,
+}: {
+  pod: string;
+  names: readonly string[];
+  opens: readonly string[];
+}) {
+  const records = names.filter((name) => opens.includes(name));
+  const others = names.length - records.length;
+  if (names.length === 0) return <>—</>;
+  return (
+    <>
+      {records.map((record, index) => (
+        <span key={record}>
+          {index > 0 && " · "}
+          <a href={address.kinds(pod, { record })}>record {index + 1}</a>
+        </span>
+      ))}
+      {others > 0 &&
+        `${records.length > 0 ? " · " : ""}${others} ${others === 1 ? "revision or profile" : "revisions or profiles"}`}
+    </>
+  );
 }
 
 /** A pod's page on a host with a store: its kinds, what waits on review, and its latest imports, as rows. */
@@ -703,16 +742,11 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
                 <tr key={`${item.kind} ${item.about}`}>
                   <td>{item.kind}</td>
                   <td>
-                    {item.names.length === 0
-                      ? "—"
-                      : item.names.map((record, index) => (
-                          <span key={record}>
-                            {index > 0 && " · "}
-                            <a href={address.kinds(pod, { record })}>
-                              record {index + 1}
-                            </a>
-                          </span>
-                        ))}
+                    <ReviewNames
+                      pod={pod}
+                      names={item.names}
+                      opens={stored.opens}
+                    />
                   </td>
                 </tr>
               ))}
