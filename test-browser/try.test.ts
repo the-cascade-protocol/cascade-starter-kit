@@ -4,14 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import {
-  type Browser,
-  chromium,
-  type Locator,
-  type Page,
-  type Route,
-  type Worker as PageWorker,
-} from "playwright";
+import { type Browser, chromium, type Page } from "playwright";
 import { type Imported, type Pod } from "cascade-runtime";
 import { recordsAt } from "@the-cascade-protocol/sandbox";
 import {
@@ -41,7 +34,6 @@ import {
   setWorldDate,
   settled,
   signInAt,
-  tiles,
   watched,
 } from "./shown.js";
 
@@ -142,8 +134,6 @@ const ntriples = (triples: readonly Triple[]): string =>
   });
 const ALEX = "alex-rivera";
 const DCAT = "http://www.w3.org/ns/dcat#";
-/** Oxigraph's module, the engine a pod computes with. */
-const ENGINE = /\/web_bg\.wasm$/;
 
 /** An adapter's module, in its folder among the components. */
 const MODULE = "dist/adapter.js";
@@ -285,37 +275,6 @@ after(async () => {
 const texts = (page: Page, selector: string): Promise<string[]> =>
   page.$$eval(selector, (found) => found.map((each) => each.textContent ?? ""));
 
-/**
- * What a person waits for on Martin's pages, in ms with the tables kept and the HTTP cache warm, each median at most
- * twice its budget. CI's runners vary by more than a budget's margin; twice still fails a regression of the size that
- * matters.
- */
-const BUDGET_MS = {
-  "Martin's pod page, a new load, until the MLH1 Differs line": 1250,
-  "Martin's pod page, a reload, until the MLH1 Differs line": 610,
-  "the MLH1 entry, a new load, until the ClinVar sentence": 1250,
-  "the MLH1 entry, a reload, until the ClinVar sentence": 610,
-  "a click on a Genetic variants row, until the ClinVar sentence": 610,
-};
-const SAMPLES = 3;
-
-/** Prints each sample and the median, and fails a median over twice the budget. */
-function withinBudget(
-  what: string,
-  samples: readonly number[],
-  budget: number,
-): void {
-  for (const [at, ms] of samples.entries())
-    console.log(`# ${what} ${at + 1} ${Math.round(ms)} ms`);
-  console.log(
-    `# ${what}: median ${Math.round(median(samples))} ms, budget ${budget} ms`,
-  );
-  assert.ok(
-    median(samples) <= 2 * budget,
-    `${what}: median ${Math.round(median(samples))} ms is over twice its budget of ${budget} ms (${samples.map(Math.round).join(", ")})`,
-  );
-}
-
 interface Drawn {
   drawn: Record<string, number>;
   clicked?: number;
@@ -363,28 +322,6 @@ function recordDraws(): void {
   );
 }
 
-/** When `what` was first drawn in the page, ms since its navigation started or, after a click, since the click. */
-async function drawnAt(page: Page, what: string): Promise<number> {
-  try {
-    await page.waitForFunction(
-      (what) => (globalThis as unknown as Drawn).drawn[what] !== undefined,
-      what,
-      { timeout: 20_000 },
-    );
-  } catch (error) {
-    throw new Error(`"${what}" was never drawn on ${page.url()} in 20 s`, {
-      cause: error,
-    });
-  }
-  return page.evaluate((what) => {
-    const here = globalThis as unknown as Drawn;
-    return (here.drawn[what] ?? 0) - (here.clicked ?? 0);
-  }, what);
-}
-
-const median = (values: readonly number[]): number =>
-  [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
-
 /** The folders of the sample pods the app copies on a first visit and on Reset all data, as `samplesToPublish` makes them, in the order the app lists them. */
 let SAMPLE_SLUGS: string[] = [];
 /** Their names, as the left list shows them. */
@@ -399,49 +336,6 @@ const loadable = (page: Page): Promise<string[]> =>
   page.$$eval('#new-pod input[name="pod"]', (found) =>
     found.map((each) => (each as HTMLInputElement).value),
   );
-
-interface Late {
-  late: string[];
-}
-
-/**
- * Records, in the page, each change to `main` made while the body says `ready`, from the last time it came to say so:
- * a screen drawn again after it said it was ready shows there. A record of `data-state` holds its old value, so the
- * state each change was made in is the next record's old value, or the state now.
- */
-function watchLate(): void {
-  const here = globalThis as unknown as Late;
-  here.late = [];
-  let state = document.body.dataset.state;
-  new MutationObserver((records) => {
-    const states = records.filter(
-      ({ attributeName }) => attributeName === "data-state",
-    );
-    let next = 0;
-    for (const record of records) {
-      if (record.attributeName === "data-state") {
-        next += 1;
-        const was = state;
-        state = states[next]?.oldValue ?? document.body.dataset.state;
-        if (state === "ready" && was !== "ready") here.late = [];
-      } else if (
-        state === "ready" &&
-        record.type !== "attributes" &&
-        document.querySelector("main")?.contains(record.target)
-      )
-        here.late.push(
-          `${record.type} in ${(record.target as Element).nodeName ?? ""}: ${(record.target.textContent ?? "").slice(0, 80)}`,
-        );
-    }
-  }).observe(document.body, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-    attributes: true,
-    attributeOldValue: true,
-    attributeFilter: ["data-state"],
-  });
-}
 
 /** What a pod shows after an import, its own address left out, so two pods compare. */
 interface After {
