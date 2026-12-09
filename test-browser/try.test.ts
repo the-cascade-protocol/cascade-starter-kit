@@ -260,21 +260,20 @@ const texts = (page: Page, selector: string): Promise<string[]> =>
   page.$$eval(selector, (found) => found.map((each) => each.textContent ?? ""));
 
 /**
- * What a person waits for on Martin's pages, in ms with the HTTP cache warm, each median of five at most 1.5 times its
- * budget. On CI with the pinned runtime (9 December 2026, the pin of 9b8ac71) the medians were 372, 227, 316 and 184 ms,
- * under half of each budget, so a runner slower than CI's usual still passes and a regression that doubles a wait fails.
+ * What a person waits for on Martin's pages, in ms with the HTTP cache warm: the median of five, which fails over its
+ * budget. On CI at the runtime pin of 9b8ac71 (9 December 2026), six runs gave medians of at most 472, 231, 439 and
+ * 204 ms. Each budget is about 1.5 times that, so a slow runner still passes and a wait that doubles fails: the pod page
+ * at 980 / 566 ms, when `agreement()` read the tables' files on every call, passed under the old 1.5 times margin.
  */
 const BUDGET_MS = {
-  "Martin's pod page, a new load, until its kinds are drawn": 850,
-  "Martin's pod page, a reload, until its kinds are drawn": 450,
+  "Martin's pod page, a new load, until its kinds are drawn": 650,
+  "Martin's pod page, a reload, until its kinds are drawn": 350,
   "Martin's variants, a new load, until their rows are drawn": 600,
-  "Martin's variants, a reload, until their rows are drawn": 400,
+  "Martin's variants, a reload, until their rows are drawn": 300,
 };
 const SAMPLES = 5;
-/** How far over its budget a median may be. */
-const MARGIN = 1.5;
 
-/** Prints each sample and the median, and fails a median over `MARGIN` times the budget. */
+/** Prints each sample and the median, and fails a median over its budget. */
 function withinBudget(
   what: string,
   samples: readonly number[],
@@ -286,8 +285,8 @@ function withinBudget(
     `# ${what}: median ${Math.round(median(samples))} ms, budget ${budget} ms`,
   );
   assert.ok(
-    median(samples) <= MARGIN * budget,
-    `${what}: median ${Math.round(median(samples))} ms is over ${MARGIN} times its budget of ${budget} ms (${samples.map(Math.round).join(", ")})`,
+    median(samples) <= budget,
+    `${what}: median ${Math.round(median(samples))} ms is over its budget of ${budget} ms (${samples.map(Math.round).join(", ")})`,
   );
 }
 
