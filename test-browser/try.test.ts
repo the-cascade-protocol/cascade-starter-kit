@@ -21,6 +21,7 @@ import {
 } from "@the-cascade-protocol/sandbox/node";
 import * as oxigraph from "oxigraph";
 import { installedParts } from "cascade-runtime/fixtures";
+import { keptStore } from "cascade-runtime/store";
 import { terms } from "cascade-runtime/terms";
 import { openPodWith, samplesToPublish } from "cascade-runtime/published";
 import { type Served, servePages } from "../try/build/serve.js";
@@ -232,7 +233,7 @@ async function demoPatient(
 
 /** A Node pod in memory, opened by the installed package over the starter tables it carries, which the page ships. */
 async function pageTablesPod(): Promise<Pod> {
-  return openPodWith(await installedParts());
+  return openPodWith({ ...(await installedParts()), keepStore: keptStore });
 }
 
 /** The demo person with this family name, their patient ID at each of their hospitals, and the records those hold. */

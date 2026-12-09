@@ -88,6 +88,9 @@ const STATIN = "story-statin";
  * table's current version, the one the package's starter tables carry (M10).
  */
 const RXNORM_NAME = "atorvastatin 20 MG Oral Tablet";
+/** What the pod's LOINC names table calls LDL cholesterol by direct assay (LOINC 18262-6), as for `RXNORM_NAME`. */
+const LOINC_NAME =
+  "Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay";
 const KEY = "sk-test-key-that-must-not-leave";
 const pods = new Map<string, Pod>();
 let api: Api;
@@ -357,7 +360,10 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
 
     it("returns to the page each finding with its sentence, the address of its trend screen and the rows behind it", async () => {
       assert.equal(finding.key, "start:617310:18262-6");
-      assert.match(finding.said, /^LDL.* was lower after .* was prescribed\.$/);
+      assert.equal(
+        finding.said,
+        `${LOINC_NAME} was lower after ${RXNORM_NAME} was prescribed.`,
+      );
       assert.equal(
         finding.view,
         `/pods/${STATIN}/trend?test=18262-6&medication=617310`,
@@ -384,7 +390,7 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
       assert.ok(!toModel.includes('"rows"'));
     });
 
-    it("says each finding in the app's sentence for it, naming the medication as the pod's names table does", async () => {
+    it("says each finding in the app's sentence for it, naming the test and the medication as the pod's names tables do", async () => {
       const { found: pageFindings } = await api.tool({
         pod: STATIN,
         tool: "find_changes",
@@ -402,14 +408,17 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
       const same = (found!.output as { said: string; key: string }[]).find(
         ({ key }) => key === whole!.key,
       );
-      const medication = (whole as unknown as { medication: { code: string } })
-        .medication.code;
+      const { medication, test } = whole as unknown as {
+        medication: { code: string };
+        test: { code: string };
+      };
       assert.equal(
         same!.said,
         changeSaid(
           whole,
           new Map([
-            [medication, { name: { label: RXNORM_NAME, altLabels: [] } }],
+            [medication.code, { name: { label: RXNORM_NAME, altLabels: [] } }],
+            [test.code, { name: { label: LOINC_NAME, altLabels: [] } }],
           ]),
         ),
       );
