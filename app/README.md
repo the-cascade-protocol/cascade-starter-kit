@@ -116,8 +116,10 @@ target's WebMCP, and the chat and an MCP client when they are added, alike.
 Each calls the app's PodApi only, takes one kind of act, and has the consent tier
 the protocol gives that kind:
 
-- **free**, reads: `list_pods`, `find_changes`, `finding_rows`, `lab_series`,
-  `timeline`, `worth_a_look` and `ask`; and moving the app: `open_pod`,
+- **free**, reads: `list_pods`; the store's calls `list_entries`, `get_entry`,
+  `get_record`, `counts`, `review`, `list_imports`, `get_import` and `subject`;
+  `find_changes`, `finding_rows`, `lab_series`, `timeline` and `worth_a_look`;
+  and moving the app: `open_pod`,
   `open_trend`, `open_entry`, `open_classes`, `open_panel` and `open_table`.
 - **ask**, writes the person confirms first: `make_pod` (never encrypted),
   `check_tables` and `set_world_date`.

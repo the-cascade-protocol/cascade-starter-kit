@@ -25,11 +25,16 @@ an encrypted pod. It offers:
   each line's sentence, its entry's ID and its tag. It states what is flagged
   (an entry that needs review, a report that differs from ClinVar today,
   medications that share an ingredient), never why.
-- `ask`: a pod's records by the name of a question (allergies, conditions,
-  medications, medication history, lab results, immunizations, procedures,
-  genetic variants, reports and notes, the person, where an entry came from,
-  what needs review), a few rows of the many; it never takes a query of your
-  own.
+- `list_entries`: a page of a pod's entries, filtered by kind, status and
+  name, sorted by name or date. An entry is one allergy, medication or result
+  however many sources sent it.
+- `get_entry`: one entry, its records with the lead first, and each value it
+  shows with the record and version it came from.
+- `get_record`: one record, its current version and entry, and with `history`
+  every revision.
+- `counts`, `review`, `list_imports`, `get_import` and `subject`: each kind's
+  records and entries, what waits on the person, the imports, and whom the pod
+  is about.
 - `reference_table_checks`: what the pod's records and the app's reference
   tables say together: each variant report that differs from ClinVar today and
   each pair of active medications whose codes share an ingredient, each row
