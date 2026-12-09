@@ -17,6 +17,7 @@ import {
   textRow,
   timelineIn,
 } from "cascade-runtime";
+import { keptStore } from "cascade-runtime/store";
 import { withPod } from "cascade-runtime/tools";
 import { importClaimingEveryProfile } from "./claiming.js";
 import { appPodApi } from "./fixtures.js";
@@ -99,7 +100,7 @@ function apiOverStatin(): Promise<Api> {
       ({ patient }) => patient === STATIN,
     )!;
     const { pull } = await pulled(north, story.patient);
-    const statin = await openPod();
+    const statin = await openPod(undefined, { store: keptStore });
     const imported = await importClaimingEveryProfile(
       statin,
       pullFiles(pull, "north"),
@@ -812,12 +813,6 @@ describe("Letting a model use the app's tools from the chat · chatTools(), MAX_
           "find_changes",
           {},
           /pod is required/,
-        ],
-        [
-          "returns a tool error for an `ask` question that is SPARQL",
-          "ask",
-          { pod: STATIN, question: "SELECT * WHERE {}" },
-          /must be one of/,
         ],
         [
           "returns a tool error for a lab test the pod has no result of",

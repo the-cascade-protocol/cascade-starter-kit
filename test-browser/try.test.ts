@@ -3492,8 +3492,7 @@ ${shots.join("\n")}`);
     }
   });
 
-  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
-  test.skip("with the starter tables try/ ships, after a check that finds nothing new", async (t) => {
+  test("with the starter tables try/ ships, after a check that finds nothing new", async (t) => {
     const [feedUrl] = (await servedConfig()).tables.feeds;
     assert.ok(feedUrl);
     const shipped = turtle(
