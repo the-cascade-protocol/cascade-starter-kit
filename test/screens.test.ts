@@ -120,7 +120,11 @@ function trendOf(
         ...(asked.medication && { medication: asked.medication }),
       }
     : strongest
-      ? said.trendOfFinding(strongest)
+      ? {
+          test: strongest.test.notation ?? strongest.test.code,
+          medication:
+            strongest.medication.notation ?? strongest.medication.name,
+        }
       : first && { test: first.notation ?? first.code };
   return draw("TrendPage", {
     pod: name,
@@ -1624,10 +1628,13 @@ describe("Seeing what changed after a medication · TrendPage", () => {
         string,
         (test: string, medication: string, day: string) => string
       >;
-      const days = ["start of use", "prescription written", "end of use"].map(
-        (dateIs) =>
-          said.medicationDay({ medication: { dateIs } }) as { said: string },
-      );
+      const days = said.therapyDays({
+        key: "k",
+        name: "Medication",
+        written: "2024-01-01",
+        started: "2024-01-02",
+        ended: "2024-01-03",
+      }) as { said: string }[];
       const sentences = Object.values(changed).flatMap((say) =>
         days.map((day) => say("Test", "Medication", day.said)),
       );
@@ -1641,7 +1648,7 @@ describe("Seeing what changed after a medication · TrendPage", () => {
           ({ direction }: LabChange) => direction !== "not enough results",
         ))
           assert.doesNotMatch(
-            said.sentenceOf(finding, said.changeNames(finding, new Map())),
+            said.changeSaid(finding, new Map()),
             CAUSES,
             patient,
           );
