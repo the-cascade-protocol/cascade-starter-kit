@@ -24,7 +24,6 @@ import {
   podApi,
   worldInstant,
 } from "cascade-runtime/app";
-import { keptStore } from "cascade-runtime/store";
 import { devOptions } from "cascade-runtime/vite";
 import { PODS } from "../pods.ts";
 import { SECTIONS } from "../said.ts";
@@ -98,8 +97,8 @@ function startingDate(): string | undefined {
   return asOf;
 }
 
-// Each pod keeps a store beside it (#1124), which the lists of entries read.
-const host = nodeHost({ folder: PODS, unsaid, store: keptStore });
+// Each pod keeps a store beside it (#1124), as nodeHost does by default, which the pod's screens read.
+const host = nodeHost({ folder: PODS, unsaid });
 const api = podApi(host, { sections: SECTIONS });
 const demo = await hospitalsHeld();
 const people = demoPeople(demo);

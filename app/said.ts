@@ -1,12 +1,10 @@
-// What the app's own pages say: its tiles and their words, the order a table opens in, the chart's geometry, and the
+// What the app's own pages say: its tiles and their words, the chart's geometry, and the
 // words of its menus, forms and chat. What any app showing a pod says the same way is `cascade-runtime/app`'s; the
 // tiles are handed to it (`podApi(host, { sections: SECTIONS })`), so a tile changed here is followed there.
 
 import {
   type Column as ShownColumn,
-  compare,
   day,
-  LABS,
   listed,
   personName,
   rounded,
@@ -222,21 +220,6 @@ export const SECTIONS: readonly Section[] = [
   },
 ];
 
-/** The section's rows in the order its table opens in, a row with nothing to sort by last either way. */
-export function openingOrder(
-  section: Section,
-  rows: readonly SectionRow[],
-): SectionRow[] {
-  const column = section.columns[section.sortBy];
-  const key = (row: SectionRow) => String(column.key(row) ?? "");
-  const order = section.newestFirst ? -1 : 1;
-  return [...rows].sort(
-    (a, b) =>
-      Number(key(a) === "") - Number(key(b) === "") ||
-      order * compare(column.type, key(a), key(b)),
-  );
-}
-
 /** A point of a chart: a day, as a time, and a value. */
 export interface Point {
   readonly time: number;
@@ -342,8 +325,6 @@ export const spread = (count: number, from: number, to: number) =>
     (_, at) => from + ((to - from) * at) / (count - 1),
   );
 
-export const LAB_SECTION = SECTIONS.find(({ question }) => question === LABS)!;
-
 /** The id of the new-pod box's checkbox, and the name of the field it adds to whichever form makes the pod. */
 export const ENCRYPT_BOX = "encrypt-pod";
 export const ENCRYPT_FIELD = "encrypt";
@@ -383,7 +364,6 @@ export function firstQuestion(
     finding: "What does this change show?",
     trend: "What does this trend show?",
     entry: "What is this, and where did it come from?",
-    worth: "What does this flag mean?",
   };
   return Object.hasOwn(questions, context?.kind as PropertyKey)
     ? questions[context!.kind!]

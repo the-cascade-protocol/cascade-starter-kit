@@ -204,7 +204,6 @@ const READS = TOOLS.filter(
 
 export const host: Host = {
   api,
-  store: true,
   reads: {
     list: async () =>
       READS.map(({ name, description, inputSchema, ofPod }) => ({

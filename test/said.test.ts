@@ -1,40 +1,13 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { closeStoryPods, LABS, said } from "./fixtures.js";
+import { closeStoryPods, said } from "./fixtures.js";
 
 after(closeStoryPods);
 
 /**
- * A table opens in the order its tile says, and the page says a File menu's note in words. The rest of what a page says
- * is cascade-runtime/app's, which tests it.
+ * The page says a File menu's note in words. The rest of what a page says is cascade-runtime/app's, which tests it.
  */
-describe("Ordering a table's rows and saying a File menu's note · openingOrder(), didNote()", () => {
-  describe("openingOrder(section, rows)", () => {
-    const section = said.SECTIONS.find(
-      ({ question }: { question: string }) => question === LABS,
-    );
-    const opened = (
-      said.openingOrder(section, [
-        { test: "Sodium" },
-        { test: "Glucose", performed: "2024-03-01" },
-        { test: "Potassium", performed: "2025-06-18T14:10:00-07:00" },
-        { test: "Creatinine", performed: "2025-01-05" },
-      ]) as { test: string }[]
-    ).map(({ test }) => test);
-
-    it("returns the lab results newest first", () => {
-      assert.deepEqual(opened.slice(0, 3), [
-        "Potassium",
-        "Creatinine",
-        "Glucose",
-      ]);
-    });
-
-    it("puts a row with no date last", () => {
-      assert.equal(opened.at(-1), "Sodium");
-    });
-  });
-
+describe("Saying a File menu's note · didNote()", () => {
   describe("didNote(query, kits)", () => {
     const noted = (query: string, kits: string[] = []) =>
       said.didNote(new URLSearchParams(query), kits);
@@ -86,11 +59,6 @@ describe("Questions the chat offers before a person types · firstQuestion(), su
         { kind: "entry", id: "e" },
         "What is this, and where did it come from?",
         "returns `What is this, and where did it come from?` for a view entry",
-      ],
-      [
-        { kind: "worth", entry: "e" },
-        "What does this flag mean?",
-        "returns `What does this flag mean?` for a Worth a look line",
       ],
     ] as const)
       it(title, () => {

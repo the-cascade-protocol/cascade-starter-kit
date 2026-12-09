@@ -20,9 +20,7 @@ starts as the accent button of `@layer base`, so a utility-styled button keeps
 a 1 px accent border unless it says `border-0` or another `border-*`; `ul` and
 `ol` keep their bullets and padding; `p`, `h3` and `dl` keep the browser's
 margins and sizes. A semantic class the tests
-select by must not be a utility's name (`grid`, `table`, `hidden`, `block`):
-`.filter` on the pod page's filter box already collides, harmlessly because
-the utility's variables are empty, and stays because the tests select it.
+select by must not be a utility's name (`grid`, `table`, `hidden`, `block`, `filter`).
 
 Stop the app's server
 with Ctrl+C in its terminal, or by the process you started, never by killing
@@ -34,7 +32,8 @@ installed: `node_modules/cascade-runtime/guide/AGENTS.md`.
 An app never:
 
 - writes a pod's files, or reads them but through the store's calls (`entries`,
-  `entry`, `record`, `counts`, `review`, `imports`, `subject`);
+  `entry`, `record`, `counts`, `review`, `imports`, `import`, `subject`, `codes`,
+  `agreement`) and the tools of `cascade-runtime/app` (`tool`);
 - parses Turtle: it reads the store's calls instead;
 - names a thing: it uses the guide's placeholders and the IRIs calls return;
 - imports or claims what the person has not said is theirs.

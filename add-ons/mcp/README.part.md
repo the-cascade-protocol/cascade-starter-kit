@@ -7,7 +7,7 @@ The MCP server, `npm run mcp`, offers the free reads.
 - `mcp.ts`, `mcp-server.ts`: the MCP server on stdio, and the tools it
   offers; `test/mcp.test.ts` connects a client to it in memory.
 
-## Ask the pods from Claude Desktop, VS Code or any MCP client
+## Read the pods from Claude Desktop, VS Code or any MCP client
 
 `npm run mcp` is an [MCP](https://modelcontextprotocol.io) server on stdio over
 the app's pods. A client starts it; it prints nothing itself. It does not open
