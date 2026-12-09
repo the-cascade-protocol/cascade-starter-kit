@@ -223,13 +223,13 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
     api.counts({ pod }) as Promise<{ kinds: KindCount[] }>,
     api.review({ pod }) as Promise<{ items: ReviewListed[] }>,
     api.imports({ pod, limit: IMPORTS }) as Promise<{
-      imports: ImportListed[];
+      items: ImportListed[];
     }>,
   ]);
   return {
     kinds: counts.kinds,
     review: review.items,
-    imports: imports.imports,
+    imports: imports.items,
   };
 }
 
