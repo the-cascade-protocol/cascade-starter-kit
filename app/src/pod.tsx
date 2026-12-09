@@ -82,11 +82,11 @@ async function connectionAt(
 export const podLoader = (api: PodApi) =>
   screen<PodRead>(async ({ params, request }: LoaderFunctionArgs) => {
     const pod = params.pod ?? "";
-    const { pods } = await api.pods();
-    if (!pods.some(({ name }) => name === pod))
-      throw new Refusal(`This app keeps no pod named ${pod}.`);
-    const [stored, { asOf }, connection] = await Promise.all([
-      storedOf(api, pod),
+    // The pods are read beside the store's calls, not before them: a pod this app does not keep is refused by name,
+    // whatever its store's calls said.
+    const [{ pods }, stored, { asOf }, connection] = await Promise.all([
+      api.pods(),
+      storedOf(api, pod).catch((error: unknown) => ({ unread: error })),
       api.hospitals({}),
       connectionAt(
         api,
@@ -94,6 +94,9 @@ export const podLoader = (api: PodApi) =>
         new URL(request.url).searchParams.get("connection"),
       ),
     ]);
+    if (!pods.some(({ name }) => name === pod))
+      throw new Refusal(`This app keeps no pod named ${pod}.`);
+    if ("unread" in stored) throw stored.unread;
     const titles = new Map(pods.map(({ name, title }) => [name, title]));
     return {
       value: {

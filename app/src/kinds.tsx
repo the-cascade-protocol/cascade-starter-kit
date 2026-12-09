@@ -1,8 +1,17 @@
 // A pod's entries by kind, as the store gives them (#1124): the kinds the pod holds with how many entries and records of
-// each, one kind's entries a page at a time, or one entry with the records it joins. Rows in tables, as the store's
-// calls give them. A kind's entry is named by the first of its codes the current tables name, else by its records' own
-// name, and tagged when that code, or with none the first of its codes the tables retire, is retired.
-import type { LoaderFunctionArgs } from "react-router";
+// each, one kind's entries a page at a time, one entry with the records it joins, one record with its revisions, or one
+// import with the records it wrote. Rows in tables, as the store's calls give them, never an IRI: a record or a
+// document is named by what the pod says of it and linked to its own page. An entry is named by the first of its codes
+// the current tables name, else by its records' own name, and tagged when that code, or with none the first of its
+// codes the tables retire, is retired; a table that names by the tables credits each series it names from.
+import { useRouteLoaderData, type LoaderFunctionArgs } from "react-router";
+import {
+  heldAt,
+  notationOf,
+  sourcesOf,
+  tableId,
+  type Series,
+} from "cascade-runtime/app";
 import { useAddress } from "./address.tsx";
 import type {
   AgreementRow,
@@ -10,36 +19,90 @@ import type {
   EntryListed,
   EntryShown,
   ImportListed,
+  ImportShown,
   KindCount,
   LabChangeListed,
   PodApi,
+  RecordShown,
   ReviewListed,
 } from "./api.tsx";
 import { card, muted } from "./look.ts";
-import { Back, screen, useApp, useRead } from "./screen.tsx";
+import {
+  type AppRead,
+  Back,
+  screen,
+  useApp,
+  useLate,
+  useRead,
+} from "./screen.tsx";
 
-/** What the screen shows: the kinds, one kind's page of entries, or one entry. */
+/** What the current tables say of some codes, and why they said nothing when they could not be read. */
+interface Said {
+  readonly said: readonly CodeSaid[];
+  readonly failed?: string;
+}
+
+/** What the screen shows: the kinds, one kind's page of entries, one entry, one record, or one import. */
 type KindsAsked =
   | { readonly pod: string; readonly kinds: readonly KindCount[] }
-  | {
+  | ({
       readonly pod: string;
       readonly kind: string;
       readonly entries: readonly EntryListed[];
-      readonly said: readonly CodeSaid[];
       readonly next?: string;
+    } & Said)
+  | ({
+      readonly pod: string;
+      readonly entry: EntryShown;
+      readonly imports: readonly ImportListed[];
+    } & Said)
+  | {
+      readonly pod: string;
+      readonly record: RecordShown;
+      readonly imports: readonly ImportListed[];
     }
-  | { readonly pod: string; readonly entry: EntryShown };
+  | { readonly pod: string; readonly import: ImportShown };
+
+/** The most imports one read lists, which names the documents an entry or a record was read from. */
+const ALL_IMPORTS = 500;
+
+/** An entry's page, with what the tables say of its codes and the imports that name its documents. */
+async function entryPage(api: PodApi, pod: string, entry: string) {
+  const [shown, imports] = await Promise.all([
+    api.entry({ pod, entry }) as Promise<EntryShown>,
+    importsOf(api, pod),
+  ]);
+  const said = await codesSaid(api, pod, shown.codes);
+  return {
+    value: { pod, entry: shown, imports, ...said } satisfies KindsAsked,
+    title: entryName(shown, said.said),
+  };
+}
 
 export const kindsLoader = (api: PodApi) =>
   screen<KindsAsked>(async ({ params, request }: LoaderFunctionArgs) => {
     const pod = params.pod ?? "";
     const asked = new URL(request.url).searchParams;
     const entry = asked.get("entry");
-    if (entry !== null) {
-      const shown = (await api.entry({ pod, entry })) as EntryShown;
+    if (entry !== null) return entryPage(api, pod, entry);
+    const record = asked.get("record");
+    if (record !== null) {
+      const [shown, imports] = await Promise.all([
+        api.record({ pod, record, history: true }) as Promise<RecordShown>,
+        importsOf(api, pod),
+      ]);
+      if (shown.entry !== null) return entryPage(api, pod, shown.entry);
       return {
-        value: { pod, entry: shown } satisfies KindsAsked,
-        title: shown.name ?? "An entry",
+        value: { pod, record: shown, imports } satisfies KindsAsked,
+        title: `A ${shown.kind} record`,
+      };
+    }
+    const id = asked.get("import");
+    if (id !== null) {
+      const shown = (await api.import({ pod, import: id })) as ImportShown;
+      return {
+        value: { pod, import: shown } satisfies KindsAsked,
+        title: importName(shown),
       };
     }
     const kind = asked.get("kind");
@@ -55,11 +118,11 @@ export const kindsLoader = (api: PodApi) =>
           pod,
           kind,
           entries: page.entries,
-          said: await codesSaid(
+          ...(await codesSaid(
             api,
             pod,
             page.entries.flatMap(({ codes }) => codes),
-          ),
+          )),
           ...(page.next !== undefined && { next: page.next }),
         } satisfies KindsAsked,
         title: kind,
@@ -74,27 +137,38 @@ export const kindsLoader = (api: PodApi) =>
     };
   });
 
-/** What the current tables say of `codes`; none when the pod's tables cannot say. */
+/** The pod's imports and entry sessions, which name the documents its records were read from. */
+async function importsOf(api: PodApi, pod: string): Promise<ImportListed[]> {
+  const { items } = (await api.imports({ pod, limit: ALL_IMPORTS })) as {
+    items: ImportListed[];
+  };
+  return items;
+}
+
+/** What the current tables say of `codes`, or why they could not say. */
 async function codesSaid(
   api: PodApi,
   pod: string,
   codes: readonly string[],
-): Promise<CodeSaid[]> {
-  if (codes.length === 0) return [];
+): Promise<Said> {
+  if (codes.length === 0) return { said: [] };
   try {
-    return (await api.codes({ pod, codes: [...codes] })).codes;
-  } catch {
-    return [];
+    return { said: (await api.codes({ pod, codes: [...codes] })).codes };
+  } catch (error) {
+    return {
+      said: [],
+      failed: `what the tables call these codes: ${error instanceof Error ? error.message : String(error)}`,
+    };
   }
 }
 
 export const RETIRED = "Retired code";
 
-/** An entry's name, by the first of `codes` the tables name, else its own; and its tags. */
+/** An entry's name, by the first of `codes` the tables name, else its own; its tags; and the version that named it. */
 export function namedBy(
   entry: { readonly name: string | null; readonly codes: readonly string[] },
   said: readonly CodeSaid[],
-): { name: string | null; tags: string[] } {
+): { name: string | null; tags: string[]; from?: string } {
   const of = new Map(said.map((each) => [each.code, each]));
   const known = entry.codes.map((code) => of.get(code));
   const naming = known.find((each) => each?.name !== undefined);
@@ -102,8 +176,24 @@ export function namedBy(
   return {
     name: naming?.name ?? entry.name,
     tags: status?.retired === undefined ? [] : [RETIRED],
+    ...(naming?.nameFrom !== undefined && { from: naming.nameFrom }),
   };
 }
+
+/** The one name an entry goes by on every screen: the tables', else its own, else its kind's. */
+export const entryName = (
+  entry: Pick<EntryListed, "name" | "codes" | "kind">,
+  said: readonly CodeSaid[],
+): string => namedBy(entry, said).name ?? `An entry of kind ${entry.kind}`;
+
+/** An import's name: its label, else its adapter, with when it started. */
+const importName = (each: ImportListed): string =>
+  [
+    each.label ??
+      each.adapter ??
+      (each.kind === "entry" ? "Entered" : "An import"),
+    ...(each.started === null ? [] : [each.started]),
+  ].join(", ");
 
 const round = (value: number): string =>
   Number.isFinite(value) ? String(Math.round(value * 100) / 100) : "—";
@@ -111,49 +201,175 @@ const round = (value: number): string =>
 const cell = (value: string | number | null | undefined) =>
   value === null || value === undefined || value === "" ? "—" : value;
 
+const NONE_HELD: readonly Series[] = [];
+
+/** The reference tables the app holds, as the root route read them; none until they come, or where none was read. */
+function useHeld(): readonly Series[] {
+  const root = useRouteLoaderData("root") as AppRead | undefined;
+  return useLate(root?.held ?? { held: NONE_HELD })?.held ?? NONE_HELD;
+}
+
+/** The credit each series asks for that named something on the screen, by the versions `from` it was named from. */
+export function Credits({ from }: { from: readonly (string | undefined)[] }) {
+  const held = useHeld();
+  const credits = [
+    ...new Set(
+      from.flatMap((version) => heldAt(version, held)?.series.credit ?? []),
+    ),
+  ];
+  return credits.map((credit) => (
+    <p key={credit} className={`${muted} credit`}>
+      {credit}
+    </p>
+  ));
+}
+
+/** What could not be read, with why: the screen draws the rest. */
+function NotRead({ failed }: { failed: readonly string[] }) {
+  if (failed.length === 0) return null;
+  return (
+    <div className={card}>
+      <h2>Not read</h2>
+      <ul className="failed">
+        {failed.map((each) => (
+          <li key={each}>{each}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The documents a record was read from, each by the import that brought it in, linking that import. */
+function Documents({
+  pod,
+  documents,
+  imports,
+}: {
+  pod: string;
+  documents: readonly string[];
+  imports: readonly ImportListed[];
+}) {
+  const address = useAddress();
+  if (documents.length === 0) return "—";
+  const from = [
+    ...new Map(
+      documents.flatMap((document) =>
+        imports
+          .filter((each) => each.documents.includes(document))
+          .map((each) => [each.id, each] as const),
+      ),
+    ).values(),
+  ];
+  if (from.length === 0)
+    return documents.length === 1
+      ? "one document"
+      : `${documents.length} documents`;
+  return from.map((each) => (
+    <div key={each.id}>
+      <a href={address.kinds(pod, { import: each.id })}>{importName(each)}</a>
+    </div>
+  ));
+}
+
+/** Where a kind's entries lead beyond the store: a medication's classes. */
+function KindLinks({ pod, kind }: { pod: string; kind: string }) {
+  const address = useAddress();
+  if (kind !== "medication") return null;
+  return (
+    <p>
+      <a href={address.classes(pod)}>Medicines by class</a>
+    </p>
+  );
+}
+
+/** A lab result's codes, each with its trend and the table page that lists the LOINC panels it is in. */
+function TestLinks({
+  pod,
+  codes,
+  said,
+}: {
+  pod: string;
+  codes: readonly string[];
+  said: readonly CodeSaid[];
+}) {
+  const address = useAddress();
+  const holding = useHeld();
+  const sources = sourcesOf(holding);
+  const lines = codes.flatMap((code) => {
+    const notation = notationOf(code);
+    if (notation === undefined) return [];
+    const found = heldAt(
+      said.find((each) => each.code === code)?.nameFrom,
+      holding,
+    );
+    const source =
+      found === undefined
+        ? undefined
+        : sources.find((each) =>
+            each.series.some(({ iri }) => iri === found.series.iri),
+          );
+    return [{ code, notation, source }];
+  });
+  if (lines.length === 0) return null;
+  return (
+    <div className={card}>
+      <h2>This test</h2>
+      <ul>
+        {lines.map(({ code, notation, source }) => (
+          <li key={code}>
+            <a href={address.trend(pod, { test: notation })}>
+              Your results of {notation} over time
+            </a>
+            {source !== undefined && (
+              <>
+                {" · "}
+                <a
+                  href={address.table(tableId(source.iri), { code: notation })}
+                >
+                  {notation} in the tables, with the LOINC panels it is in
+                </a>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function KindsScreen() {
   const read = useRead<KindsAsked>();
   const { titles } = useApp();
   const address = useAddress();
   const { pod } = read;
-  if ("entry" in read) {
-    const { entry } = read;
+  if ("import" in read) {
+    const shown = read.import;
     return (
       <>
-        <p>
-          <a href={address.kinds(pod, { kind: entry.kind })}>{entry.kind}</a>
-        </p>
-        <h1>{entry.name ?? entry.id}</h1>
+        <Back pod={pod} titles={titles} />
+        <h1>{importName(shown)}</h1>
         <p className={muted}>
-          {cell(entry.status)} · {cell(entry.date)} ·{" "}
-          {entry.sources === 1 ? "one record" : `${entry.sources} records`}
+          {shown.kind === "entry" ? "an entry session" : "an import"} ·{" "}
+          {shown.added} added · {shown.changed} changed
         </p>
         <div className={card}>
           <table>
             <thead>
               <tr>
+                <th>kind</th>
+                <th>arrived</th>
                 <th>record</th>
-                <th>lead</th>
-                <th>name</th>
-                <th>status</th>
-                <th>documents</th>
               </tr>
             </thead>
             <tbody>
-              {entry.members.map((member) => (
-                <tr key={member.record}>
+              {shown.records.map((each) => (
+                <tr key={each.revision}>
+                  <td>{each.kind}</td>
+                  <td>{each.arrived}</td>
                   <td>
-                    <code>{member.record}</code>
-                  </td>
-                  <td>{member.lead ? "lead" : "—"}</td>
-                  <td>{cell(member.name)}</td>
-                  <td>{cell(member.status)}</td>
-                  <td>
-                    {member.documents.map((document) => (
-                      <div key={document}>
-                        <code>{document}</code>
-                      </div>
-                    ))}
+                    <a href={address.kinds(pod, { record: each.record })}>
+                      Open
+                    </a>
                   </td>
                 </tr>
               ))}
@@ -163,14 +379,137 @@ export function KindsScreen() {
       </>
     );
   }
+  if ("record" in read) {
+    const { record, imports } = read;
+    const revisions = record.revisions ?? [];
+    return (
+      <>
+        <Back pod={pod} titles={titles} />
+        <h1>A {record.kind} record</h1>
+        <p className={muted}>
+          {record.current === null ? "no current version" : "current"} ·{" "}
+          {revisions.length === 1
+            ? "one revision"
+            : `${revisions.length} revisions`}
+        </p>
+        <div className={card}>
+          <table>
+            <thead>
+              <tr>
+                <th>written</th>
+                <th>from</th>
+              </tr>
+            </thead>
+            <tbody>
+              {revisions.map((revision) => (
+                <tr key={revision.id}>
+                  <td>{cell(revision.written)}</td>
+                  <td>
+                    <Documents
+                      pod={pod}
+                      documents={revision.documents}
+                      imports={imports}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {record.judgments.length > 0 && (
+          <div className={card}>
+            <h2>Judgments</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>verdict</th>
+                  <th>when</th>
+                  <th>stands</th>
+                </tr>
+              </thead>
+              <tbody>
+                {record.judgments.map((judgment) => (
+                  <tr key={judgment.id}>
+                    <td>{cell(judgment.verdict)}</td>
+                    <td>{cell(judgment.at)}</td>
+                    <td>{judgment.stands ? "yes" : "no"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
+    );
+  }
+  if ("entry" in read) {
+    const { entry, imports, said, failed } = read;
+    const { tags, from } = namedBy(entry, said);
+    return (
+      <>
+        <p>
+          <a href={address.kinds(pod, { kind: entry.kind })}>{entry.kind}</a>
+        </p>
+        <h1>{entryName(entry, said)}</h1>
+        <p className={muted}>
+          {[
+            cell(entry.status),
+            cell(entry.date),
+            entry.sources === 1 ? "one record" : `${entry.sources} records`,
+            ...tags,
+          ].join(" · ")}
+        </p>
+        <NotRead failed={failed === undefined ? [] : [failed]} />
+        <div className={card}>
+          <table>
+            <thead>
+              <tr>
+                <th>name</th>
+                <th>lead</th>
+                <th>status</th>
+                <th>from</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entry.members.map((member) => (
+                <tr key={member.record}>
+                  <td>
+                    <a href={address.kinds(pod, { record: member.record })}>
+                      {member.name ?? `A ${entry.kind} record`}
+                    </a>
+                  </td>
+                  <td>{member.lead ? "lead" : "—"}</td>
+                  <td>{cell(member.status)}</td>
+                  <td>
+                    <Documents
+                      pod={pod}
+                      documents={member.documents}
+                      imports={imports}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {entry.kind === "lab-result" && (
+          <TestLinks pod={pod} codes={entry.codes} said={said} />
+        )}
+        <KindLinks pod={pod} kind={entry.kind} />
+        <Credits from={[from]} />
+      </>
+    );
+  }
   if ("kind" in read) {
-    const { kind, entries, said, next } = read;
+    const { kind, entries, said, failed, next } = read;
     return (
       <>
         <p>
           <a href={address.kinds(pod)}>Entries by kind</a>
         </p>
         <h1>{kind}</h1>
+        <KindLinks pod={pod} kind={kind} />
+        <NotRead failed={failed === undefined ? [] : [failed]} />
         {entries.length === 0 ? (
           <p>None.</p>
         ) : (
@@ -187,27 +526,25 @@ export function KindsScreen() {
                 </tr>
               </thead>
               <tbody>
-                {entries.map((entry) => {
-                  const { name, tags } = namedBy(entry, said);
-                  return (
-                    <tr key={entry.id}>
-                      <td>
-                        <a href={address.kinds(pod, { entry: entry.id })}>
-                          {name ?? entry.id}
-                        </a>
-                      </td>
-                      <td>{cell(entry.status)}</td>
-                      <td>{cell(entry.criticality)}</td>
-                      <td>{cell(entry.date)}</td>
-                      <td>{entry.sources}</td>
-                      <td>{cell(tags.join(", "))}</td>
-                    </tr>
-                  );
-                })}
+                {entries.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>
+                      <a href={address.kinds(pod, { entry: entry.id })}>
+                        {entryName(entry, said)}
+                      </a>
+                    </td>
+                    <td>{cell(entry.status)}</td>
+                    <td>{cell(entry.criticality)}</td>
+                    <td>{cell(entry.date)}</td>
+                    <td>{entry.sources}</td>
+                    <td>{cell(namedBy(entry, said).tags.join(", "))}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         )}
+        <Credits from={entries.map((entry) => namedBy(entry, said).from)} />
         {next !== undefined && (
           <p>
             <a href={address.kinds(pod, { kind, cursor: next })}>More</a>
@@ -275,7 +612,10 @@ export interface Stored {
 /** The most imports a pod's page lists. */
 const IMPORTS = 10;
 
-/** Reads what a pod's page shows from the store's calls. */
+/**
+ * Reads what a pod's page shows from the store's calls: the counts, review and imports at once, then what the kinds the
+ * pod holds call for, each as soon as it can be: the lab changes, and the ClinVar rows with what the tables call them.
+ */
 export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
   const [counts, review, imports] = await Promise.all([
     api.counts({ pod }) as Promise<{ kinds: KindCount[] }>,
@@ -287,28 +627,46 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
   const holds = (kind: string): boolean =>
     counts.kinds.some((each) => each.kind === kind && each.entries > 0);
   const failed: string[] = [];
-  const noted =
-    (what: string) =>
-    (error: unknown): [] => {
-      failed.push(
-        `${what}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return [];
-    };
+  const noted = (what: string, error: unknown): void => {
+    failed.push(
+      `${what}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  };
+  const none: { rows: AgreementRow[]; said: Said } = {
+    rows: [],
+    said: { said: [] },
+  };
   const [changes, agreement] = await Promise.all([
     holds("medication") && holds("lab-result")
       ? api
           .tool({ pod, tool: "find_changes" })
           .then(({ value }) => value as LabChangeListed[])
-          .catch(noted("lab changes"))
+          .catch((error: unknown) => {
+            noted("lab changes", error);
+            return [];
+          })
       : [],
     holds("variant") || holds("variant-interpretation")
       ? api
           .agreement({ pod })
-          .then(({ rows }) => rows as unknown as AgreementRow[])
-          .catch(noted("reports against ClinVar"))
-      : [],
+          .then(async ({ rows }) => {
+            const read = rows as unknown as AgreementRow[];
+            return {
+              rows: read,
+              said: await codesSaid(
+                api,
+                pod,
+                read.map(({ row }) => row),
+              ),
+            };
+          })
+          .catch((error: unknown) => {
+            noted("reports against ClinVar", error);
+            return none;
+          })
+      : none,
   ]);
+  if (agreement.said.failed !== undefined) failed.push(agreement.said.failed);
   return {
     kinds: counts.kinds,
     review: review.items,
@@ -316,12 +674,8 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
     changes: changes.filter(
       ({ direction }) => direction !== "not enough results",
     ),
-    agreement,
-    said: await codesSaid(
-      api,
-      pod,
-      agreement.map(({ row }) => row),
-    ),
+    agreement: agreement.rows,
+    said: agreement.said.said,
     failed,
   };
 }
@@ -329,17 +683,18 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
 /** A pod's page on a host with a store: its kinds, what waits on review, and its latest imports, as rows. */
 export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
   const address = useAddress();
+  const rowNamed = (row: AgreementRow) =>
+    namedBy({ name: row.row, codes: [row.row] }, stored.said);
   return (
     <>
       <Kinds pod={pod} kinds={stored.kinds} />
       {stored.review.length > 0 && (
         <div className={card}>
           <h2>To review</h2>
-          <table>
+          <table className="review">
             <thead>
               <tr>
-                <th>kind</th>
-                <th>about</th>
+                <th>reason</th>
                 <th>records</th>
               </tr>
             </thead>
@@ -348,25 +703,24 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
                 <tr key={`${item.kind} ${item.about}`}>
                   <td>{item.kind}</td>
                   <td>
-                    <code>{item.about}</code>
+                    {item.names.length === 0
+                      ? "—"
+                      : item.names.map((record, index) => (
+                          <span key={record}>
+                            {index > 0 && " · "}
+                            <a href={address.kinds(pod, { record })}>
+                              record {index + 1}
+                            </a>
+                          </span>
+                        ))}
                   </td>
-                  <td>{item.names.length}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {stored.failed.length > 0 && (
-        <div className={card}>
-          <h2>Not read</h2>
-          <ul className="failed">
-            {stored.failed.map((each) => (
-              <li key={each}>{each}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <NotRead failed={stored.failed} />
       {stored.changes.length > 0 && (
         <div className={card}>
           <h2>Lab changes</h2>
@@ -385,7 +739,16 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
             <tbody>
               {stored.changes.map((change) => (
                 <tr key={change.key}>
-                  <td>{change.test.name ?? change.test.code}</td>
+                  <td>
+                    <a
+                      href={address.trend(pod, {
+                        test: notationOf(change.test.code) ?? change.test.code,
+                        medication: change.medication.name,
+                      })}
+                    >
+                      {change.test.name ?? change.test.code}
+                    </a>
+                  </td>
                   <td>{change.medication.name}</td>
                   <td>
                     {change.kind} {change.medication.date}
@@ -414,10 +777,7 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
             <tbody>
               {stored.agreement.map((row) => (
                 <tr key={`${row.report} ${row.origin}`}>
-                  <td>
-                    {namedBy({ name: row.row, codes: [row.row] }, stored.said)
-                      .name ?? row.row}
-                  </td>
+                  <td>{rowNamed(row).name}</td>
                   <td>{row.verdict}</td>
                   <td>
                     <a href={address.kinds(pod, { entry: row.report })}>
@@ -428,6 +788,7 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
               ))}
             </tbody>
           </table>
+          <Credits from={stored.agreement.map((row) => rowNamed(row).from)} />
         </div>
       )}
       {stored.imports.length > 0 && (
@@ -436,7 +797,7 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
           <table>
             <thead>
               <tr>
-                <th>started</th>
+                <th>import</th>
                 <th>kind</th>
                 <th>adapter</th>
                 <th>added</th>
@@ -446,7 +807,11 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
             <tbody>
               {stored.imports.map((each) => (
                 <tr key={each.id}>
-                  <td>{cell(each.started)}</td>
+                  <td>
+                    <a href={address.kinds(pod, { import: each.id })}>
+                      {importName(each)}
+                    </a>
+                  </td>
                   <td>{each.kind}</td>
                   <td>{cell(each.adapter)}</td>
                   <td>{each.added}</td>
