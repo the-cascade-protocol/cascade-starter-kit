@@ -7,9 +7,6 @@ import {
   type Pod,
   pullFiles,
   type Row,
-  type Terms,
-  codeStems,
-  terms,
 } from "cascade-runtime";
 import * as runtime from "cascade-runtime/app";
 import { importClaimingEveryProfile } from "./claiming.js";
@@ -17,20 +14,9 @@ import { pulled } from "./hospitals.js";
 
 const app = await import(new URL("../../app/said.ts", import.meta.url).href);
 
-/**
- * What the tests read of the app's words: `cascade-runtime/app`'s, with `entryOf` over the app's tiles as the app gives
- * them, and the app's own (`SECTIONS`, `openingOrder`, `didNote`, `firstQuestion`, `suggestedQuestions`).
- */
+/** What the tests read of the app's words: `cascade-runtime/app`'s, and the app's own (`didNote`, `firstQuestion`, ...). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const said: Record<string, any> = {
-  ...runtime,
-  ...app,
-  entryOf: (answers: unknown, id: string, options = {}) =>
-    runtime.entryOf(answers as never, id, {
-      sections: app.SECTIONS,
-      ...options,
-    } as never),
-};
+export const said: Record<string, any> = { ...runtime, ...app };
 
 /** PodApi as the app builds it, over the app's tiles: how a test builds one, so none leaves them out. */
 export type AppPodApi = ReturnType<typeof runtime.podApi>;
@@ -39,16 +25,6 @@ export function appPodApi<Api>(host: object): Api;
 export function appPodApi(host: object): unknown {
   return runtime.podApi(host as never, { sections: app.SECTIONS });
 }
-
-export const ALLERGIES = "pod/My active allergies";
-export const CONDITIONS = "pod/My active conditions";
-export const LABS = "pod/My lab results";
-export const MEDICATIONS = "pod/My medication history";
-export const SEEN = "pod/What was seen more than once";
-export const REVIEW = "entry/What needs review";
-export const SOURCES = "entry/Where it came from";
-export const VARIANTS = "pod/My genetic variants";
-export const REPORTS = "pod/What each report says of a variant";
 
 export const GROUPS = {
   iri: "urn:uuid:c1a6678c-2b4d-4287-b852-9039e6a71afd",
@@ -63,146 +39,6 @@ export const GROUPS = {
   ],
   checked: "2026-10-08T21:55:00Z",
   watched: { at: "2026-10-08T20:00:00Z", found: "nothing new" },
-};
-
-const ACMG_LABELS = {
-  Pathogenic: "Pathogenic",
-  LikelyPathogenic: "Likely pathogenic",
-  UncertainSignificance: "Uncertain significance",
-  LikelyBenign: "Likely benign",
-  Benign: "Benign",
-} as const;
-const CLINVAR_LABELS = {
-  ClinVarConflicting: "Conflicting classifications of pathogenicity",
-  ClinVarConflictingData: "conflicting data from submitters",
-  ClinVarCombinationOnly: "-",
-  ClinVarVusHigh: "VUS-high",
-  ClinVarRiskFactor: "risk factor",
-  ClinVarMultipleSubmittersNoConflicts:
-    "criteria provided, multiple submitters, no conflicts",
-  ClinVarSingleSubmitter: "criteria provided, single submitter",
-  ClinVarNoAssertionCriteria: "no assertion criteria provided",
-} as const;
-const CONCEPTS: Record<string, string> = {
-  ...ACMG_LABELS,
-  ...CLINVAR_LABELS,
-};
-export const concept = (name: string) => {
-  assert.ok(name in CONCEPTS, name);
-  return { iri: terms[name as keyof Terms] as string, label: CONCEPTS[name] };
-};
-export const LABELS = new Map(
-  Object.entries(ACMG_LABELS).map(([name, label]) => [
-    terms[name as keyof typeof ACMG_LABELS],
-    label,
-  ]),
-);
-export const VERSION = "ni:///clinvar-1";
-export const ROW = `${codeStems.ClinVar}90011`;
-export const rows = (fields: Record<string, unknown>) => ({
-  found: "rows",
-  series: "urn:test:clinvar",
-  version: VERSION,
-  rows: [{ variation: ROW, classification: [], ...fields }],
-});
-export const report = (
-  id: string,
-  classification: string | undefined,
-  date: string | undefined,
-) => ({
-  report: id,
-  variant: "v1",
-  ...(classification === undefined
-    ? {}
-    : { classification: terms[classification as keyof Terms] as string }),
-  ...(date === undefined ? {} : { date }),
-});
-export const verdict = (reportId: string, said: string, extra = {}) => ({
-  report: reportId,
-  row: ROW,
-  origin: VERSION,
-  verdict: said,
-  ...extra,
-});
-
-export const DIFFERS = "Differs";
-export const HARBOURLINE = "Harbourline Genetics";
-export const COLUMBA = "St Columba's Hospital";
-export const CLINVAR = {
-  iri: "urn:test:clinvar",
-  label: "ClinVar variant classifications",
-  credit:
-    "ClinVar, NCBI. Not intended for direct diagnostic use or medical decision-making without review by a genetics professional.",
-  versions: [{ iri: VERSION, label: "1", issued: "2026-10-01" }],
-};
-export const entryRow = (
-  entry: string,
-  label: string,
-  record: string,
-  document: string,
-  extra: object,
-) => ({
-  entry,
-  entryLabel: label,
-  record,
-  document,
-  importLabel: "FHIR pull",
-  ...extra,
-});
-export const NAME = "NM_000249.3:c.2042C>T";
-/**
- * One variant entry kept from two labs, a report of it from each, and a report whose variant only the reports name,
- * which has no lab.
- */
-export const VARIANT_ANSWERS = {
-  [ALLERGIES]: [{ entry: "e1", allergenName: "Penicillin" }],
-  [VARIANTS]: [
-    { variant: "v1", gene: "MLH1", hgvs: NAME },
-    { variant: "v1", gene: "MLH1", hgvs: "NM_000249.4:c.2042C>T" },
-    { variant: "v1", gene: "MLH1", variation: "90011" },
-  ],
-  [REPORTS]: [
-    report("r1", "UncertainSignificance", "2022-05-01"),
-    report("r2", "LikelyPathogenic", "2024-03-21"),
-    { ...report("r3", "Benign", "2023-01-01"), variant: "orphan" },
-  ],
-  [SEEN]: [HARBOURLINE, COLUMBA].map((place) => ({
-    entry: "v1",
-    place,
-    records: "1",
-    places: "2",
-  })),
-  [SOURCES]: [
-    entryRow("v1", `Variant entry · ${NAME}`, "v1-a", "doc-2022", {
-      hospital: HARBOURLINE,
-      arrived: "2026-09-01T10:00:00Z",
-    }),
-    entryRow("v1", `Variant entry · ${NAME}`, "v1-b", "doc-2024", {
-      hospital: COLUMBA,
-      arrived: "2026-09-02T10:00:00Z",
-    }),
-    entryRow("r1", "Interpretation entry · VUS", "r1-a", "doc-2022", {
-      hospital: HARBOURLINE,
-      arrived: "2026-09-01T10:00:00Z",
-    }),
-    entryRow("r2", "Interpretation entry · LP", "r2-a", "doc-2024", {
-      hospital: COLUMBA,
-      arrived: "2026-09-02T10:00:00Z",
-    }),
-    entryRow("r3", "Interpretation entry · Benign", "r3-a", "doc-other", {}),
-    entryRow(
-      "orphan",
-      "Variant entry · NM_000500.1:c.1A>G",
-      "o-a",
-      "doc-other",
-      {},
-    ),
-  ],
-};
-export const VARIANTS_SAID = {
-  says: new Map([["v1", rows({ classification: [concept("Pathogenic")] })]]),
-  verdicts: [verdict("r1", "differs")],
-  labels: LABELS,
 };
 
 export interface Story {

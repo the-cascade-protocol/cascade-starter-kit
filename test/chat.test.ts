@@ -1118,13 +1118,8 @@ describe("Checking a chat request before the model is called · POST /chat", () 
         /context must be/,
       ],
       [
-        "returns 400 for a Worth a look `context` with no `entry`",
-        { ...good, context: { kind: "worth" } },
-        /context must be/,
-      ],
-      [
-        "returns 400 for a Worth a look `context` that carries a sentence",
-        { ...good, context: { kind: "worth", entry: "e1", sentence: "x" } },
+        "returns 400 for a `context` of a kind it does not take, such as the old Worth a look's",
+        { ...good, context: { kind: "worth", entry: "e1" } },
         /context must be/,
       ],
       [
@@ -1179,7 +1174,7 @@ describe("Checking a chat request before the model is called · POST /chat", () 
       const accepted = [
         good,
         { ...good, id: "chat-1", trigger: "submit-message", messageId: "m1" },
-        { ...good, context: { kind: "worth", entry: "e1" } },
+        { ...good, context: { kind: "entry", id: "e1" } },
         { ...good, messages: [user("open it"), answered] },
       ];
       const fake = fakeModel(accepted.map(() => reply("Done.")));

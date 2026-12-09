@@ -266,7 +266,7 @@ export function chatTools(api: PodApi): ToolSet {
 const POD_RULE = "pod must be a pod's name, or an empty string for none";
 const PAGE_RULE = "page must be an address on this app, starting with /";
 const MESSAGES_RULE = "messages must be a list with at least one message";
-const CONTEXT_RULE = `context must be { kind: "finding", key }, { kind: "entry", id }, { kind: "trend", test, medication? } or { kind: "worth", entry }, each value a text of at most ${MAX_CONTEXT} characters`;
+const CONTEXT_RULE = `context must be { kind: "finding", key }, { kind: "entry", id }, { kind: "trend", test, medication? }, each value a text of at most ${MAX_CONTEXT} characters`;
 
 const said = z.string().min(1).max(MAX_CONTEXT);
 const CONTEXT = z.discriminatedUnion("kind", [
@@ -277,7 +277,6 @@ const CONTEXT = z.discriminatedUnion("kind", [
     test: said,
     medication: said.optional(),
   }),
-  z.strictObject({ kind: z.literal("worth"), entry: said }),
 ]);
 
 /** A message as the AI SDK's chat sends it: the person's in text, the model's as the stream made it. */

@@ -6,7 +6,6 @@ import { createContext, useContext } from "react";
 export type Asked =
   | { readonly kind: "finding"; readonly key: string }
   | { readonly kind: "entry"; readonly id: string }
-  | { readonly kind: "worth"; readonly entry: string }
   | {
       readonly kind: "trend";
       readonly test: string;

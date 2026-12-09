@@ -31,7 +31,7 @@ https://github.com/the-cascade-protocol/cascade-runtime-js/pull/N`).
   own aid to app builders, which a conforming runtime need not provide. PodApi, its hosts,
   the server's handler, the page functions and the words every app says the same way are the
   runtime's, so a change to one is a runtime-js change first, with the pull request pair above. What stays
-  here is the app's own: the screens, its tiles and their words (`app/said.ts`), the demo
+  here is the app's own: the screens and their words (`app/said.ts`), the demo
   hospitals' glue (`app/server/demo-hospitals.ts`, `app/src/hosts/browser.ts`) and the scripts' helpers.
 
 ## The rules
