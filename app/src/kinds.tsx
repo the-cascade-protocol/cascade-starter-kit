@@ -12,7 +12,9 @@ import {
   tableId,
   type Series,
 } from "cascade-runtime/app";
+import type { CompactLabChange } from "cascade-runtime";
 import { useAddress } from "./address.tsx";
+
 import type {
   AgreementRow,
   CodeSaid,
@@ -21,7 +23,6 @@ import type {
   ImportListed,
   ImportShown,
   KindCount,
-  LabChangeListed,
   PodApi,
   RecordShown,
   ReviewListed,
@@ -91,7 +92,6 @@ export const kindsLoader = (api: PodApi) =>
         api.record({ pod, record, history: true }),
         importsOf(api, pod),
       ]);
-      if (shown.entry !== null) return entryPage(api, pod, shown.entry);
       return {
         value: { pod, record: shown, imports } satisfies KindsAsked,
         title: `A ${shown.kind} record`,
@@ -158,10 +158,10 @@ async function codesSaid(
   }
 }
 
-export const RETIRED = "Retired code";
+const RETIRED = "Retired code";
 
 /** An entry's name, by the first of `codes` the tables name, else its own; its tags; and the version that named it. */
-export function namedBy(
+function namedBy(
   entry: { readonly name: string | null; readonly codes: readonly string[] },
   said: readonly CodeSaid[],
 ): { name: string | null; tags: string[]; from?: string } {
@@ -177,7 +177,7 @@ export function namedBy(
 }
 
 /** The one name an entry goes by on every screen: the tables', else its own, else its kind's. */
-export const entryName = (
+const entryName = (
   entry: Pick<EntryListed, "name" | "codes" | "kind">,
   said: readonly CodeSaid[],
 ): string => namedBy(entry, said).name ?? `An entry of kind ${entry.kind}`;
@@ -206,7 +206,7 @@ function useHeld(): readonly Series[] {
 }
 
 /** The credit each series asks for that named something on the screen, by the versions `from` it was named from. */
-export function Credits({ from }: { from: readonly (string | undefined)[] }) {
+function Credits({ from }: { from: readonly (string | undefined)[] }) {
   const held = useHeld();
   const credits = [
     ...new Set(
@@ -381,7 +381,13 @@ export function KindsScreen() {
     return (
       <>
         <Back pod={pod} titles={titles} />
+        {record.entry !== null && (
+          <p>
+            <a href={address.entry(pod, record.entry)}>Its entry</a>
+          </p>
+        )}
         <h1>A {record.kind} record</h1>
+
         <p className={muted}>
           {record.current === null ? "no current version" : "current"} ·{" "}
           {revisions.length === 1
@@ -600,7 +606,7 @@ export interface Stored {
   /** The names review gives that are records the record page opens: a revision or a profile it names is not. */
   readonly opens: readonly string[];
   readonly imports: readonly ImportListed[];
-  readonly changes: readonly LabChangeListed[];
+  readonly changes: readonly CompactLabChange[];
   readonly agreement: readonly AgreementRow[];
   readonly said: readonly CodeSaid[];
   /** What could not be read, with why: a page draws the rest. */
@@ -637,7 +643,7 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
     holds("medication") && holds("lab-result")
       ? api
           .tool({ pod, tool: "find_changes" })
-          .then(({ value }) => value as LabChangeListed[])
+          .then(({ value }) => value as CompactLabChange[])
           .catch((error: unknown) => {
             noted("lab changes", error);
             return [];
@@ -786,9 +792,8 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
                       </a>
                     </td>
                     <td>{change.medication.name}</td>
-                    <td>
-                      {change.kind} {change.medication.date}
-                    </td>
+                    <td>{`${change.kind} ${change.medication.date} (${change.medication.dateIs})`}</td>
+
                     <td>{change.direction}</td>
                     <td>{round(change.before.mean)}</td>
                     <td>{round(change.after.mean)}</td>

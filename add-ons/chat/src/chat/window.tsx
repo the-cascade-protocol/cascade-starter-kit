@@ -28,7 +28,7 @@ import {
 } from "react";
 import { useLocation, useMatches, useNavigate } from "react-router";
 import { type PageToolInput } from "cascade-runtime/app";
-import { firstQuestion, suggestedQuestions } from "../../said.ts";
+import { ASK_QUESTION, suggestedQuestions } from "../../said.ts";
 import { routed, useAddress } from "../address.tsx";
 import { type ChatModel, useHost } from "../api.tsx";
 import type { Asked } from "../ask.tsx";
@@ -97,10 +97,10 @@ const sideSaid = (name: string, side: Side, unit: string) =>
     : `${name}: mean ${round(side.mean)} ${unit} over ${side.count} ${side.count === 1 ? "result" : "results"} (${round(side.min)} to ${round(side.max)})`;
 
 /** A finding as a card: the app's sentence, its numbers, a link to each result's entry, and Open the trend. */
-function Card({ finding }: { finding: Found }) {
+function Card({ pod, finding }: { pod: string; finding: Found }) {
   const { open } = useContext(DrawnContext);
+  const address = useAddress();
   const test = finding.test.name ?? finding.test.notation ?? finding.test.code;
-  const base = finding.view.replace(/trend\?.*$/, "");
   return (
     <div className="card m-0 rounded-[10px] border border-line bg-page px-[0.9rem] py-[0.7rem] [&_p]:my-[0.15rem]">
       <p className="said">
@@ -114,7 +114,7 @@ function Card({ finding }: { finding: Found }) {
       <ul className="my-[0.4rem] max-h-36 list-none overflow-auto p-0 text-[0.9rem]">
         {finding.rows.map((row) => (
           <li key={`${row.entry} ${row.side}`}>
-            <a href={`${base}entries/${encodeURIComponent(row.entry)}`}>
+            <a href={address.entry(pod, row.entry)}>
               {`${row.performed.slice(0, 10)}: ${row.value} ${row.unit}`}
             </a>{" "}
             <span className={tag}>{row.side}</span>
@@ -140,10 +140,15 @@ function Cards() {
     part.toolName === "find_changes" &&
     !part.isError &&
     Array.isArray(part.result)
-      ? (part.result as Found[])
+      ? (part.result as Found[]).map((finding) => ({
+          pod: String(part.args.pod),
+          finding,
+        }))
       : [],
   );
-  return found.map((finding) => <Card key={finding.key} finding={finding} />);
+  return found.map(({ pod, finding }) => (
+    <Card key={finding.key} pod={pod} finding={finding} />
+  ));
 }
 
 const STOPPED = "stopped text-[0.9rem] text-muted";
@@ -492,8 +497,13 @@ function usePodChat(pod: string) {
       if (!live) return;
       setSealed({ pod, sealed: encrypted });
       if (locked !== undefined) return;
-      const kinds = shown ?? (await api.counts({ pod })).kinds;
-      if (live) setOffered({ pod, said: suggestedQuestions(kinds) });
+      const [kinds, stopped] = await Promise.all([
+        shown ?? api.counts({ pod }).then((counted) => counted.kinds),
+        api
+          .entries({ pod, kind: "medication", status: "stopped", limit: 1 })
+          .then(({ items }) => items.length > 0),
+      ]);
+      if (live) setOffered({ pod, said: suggestedQuestions(kinds, stopped) });
     })().catch(() => {
       if (live)
         setSealed((now) => (now?.pod === pod ? now : { pod, sealed: true }));
@@ -718,7 +728,7 @@ function Window({ model, pod }: { model: ChatModel; pod: string }) {
           JSON.stringify(shown.context) === JSON.stringify(about)
         )
           return;
-        begin(about, target.dataset.askLabel ?? "", firstQuestion(about));
+        begin(about, target.dataset.askLabel ?? "", ASK_QUESTION);
         return;
       }
       if (!on) sender.current?.(target.dataset.askText ?? "");

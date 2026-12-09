@@ -138,11 +138,7 @@ function trendOf(
   });
 }
 
-/**
- * A pod's screen draws the record as tiles, one for each kind of record, each of which opens a box of its rows, with Worth a
- * look above them. A row is named by the reference tables once the engine has asked them, and by the record's own text
- * until then.
- */
+/** A FHIR bundle of one Patient, as a demo hospital gives it. */
 const patient = (family: string, given: string[], birthDate: string) => ({
   entry: [
     {
@@ -1612,9 +1608,9 @@ const CAUSES =
   /because|caus|due to|effect|led to|improv|worsen|thanks to|\bworks?\b/i;
 
 /**
- * What changed, on a pod's screen, draws a card for each lab change: a test's results before and after the day a
- * medication was prescribed, started or stopped. The trend charts that test with the medication's days marked. Both
- * say what moved and never why.
+ * A lab change is a test's results before and after the day a medication was prescribed, started or stopped. The
+ * sentences the app says of one, and the trend that charts the test with the medication's days marked, say what moved
+ * and never why.
  */
 describe("Seeing what changed after a medication · TrendPage", () => {
   describe("given every sentence the app says of a lab change", () => {
@@ -1883,8 +1879,8 @@ const asksOf = (markup: string) =>
   );
 
 /**
- * Where the app has a chat that names a model, a screen draws an "Ask about this" button beside each thing a person
- * might ask of. The button carries a context, which says what it stands beside.
+ * Where the app has a chat that names a model, the trend draws an "Ask about this" button. The button carries a
+ * context, which says what trend it stands beside.
  */
 describe("Asking the chat about what a screen shows · AskProvider", () => {
   const trend = (ask: boolean) =>
@@ -1908,58 +1904,37 @@ describe("Asking the chat about what a screen shows · AskProvider", () => {
       },
       { ask },
     );
-  /** The four screens that draw the button, each with the one context it draws. */
-  const ROWS = (): [
-    page: (ask: boolean) => string,
-    asked: Record<string, unknown>[],
-  ][] => [[trend, [{ kind: "trend", test: "18262-6", medication: "617310" }]]];
-  const SCREENS = ["the trend"];
-
   describe("given a chat that names a model", () => {
-    const contexts = (row: number, kind: string) =>
-      asksOf(ROWS()[row]![0](true)).filter((context) => context.kind === kind);
-
-    it("draws a button on the trend, its context the test and the medication", () => {
-      assert.deepEqual(contexts(0, "trend"), ROWS()[0]![1]);
-    });
-
-    it("draws no context of another kind on any of the four", () => {
-      ROWS().forEach(([page, asked], row) =>
-        assert.deepEqual(
-          [...new Set(asksOf(page(true)).map(({ kind }) => kind))],
-          [asked[0]!.kind],
-          SCREENS[row],
-        ),
-      );
+    it("draws the trend's buttons, each with the context of its test and medication", () => {
+      const asked = asksOf(trend(true));
+      assert.ok(asked.length > 0);
+      for (const context of asked)
+        assert.deepEqual(context, {
+          kind: "trend",
+          test: "18262-6",
+          medication: "617310",
+        });
     });
 
     it('names each button "Ask about this", in its title and for a screen reader, with an icon and no text', () => {
-      ROWS().forEach(([page], row) => {
-        const buttons = [
-          ...page(true).matchAll(
-            /<button [^>]*data-ask="[^>]*>(.*?)<\/button>/g,
-          ),
-        ];
-        assert.ok(buttons.length > 0, SCREENS[row]);
-        for (const [button, inside] of buttons) {
-          assert.match(button, /title="Ask about this"/, SCREENS[row]);
-          assert.match(
-            button,
-            /aria-label="Ask about this: [^"]+"/,
-            SCREENS[row],
-          );
-          assert.equal(inside!.replace(/<svg.*<\/svg>/, ""), "", SCREENS[row]);
-        }
-      });
+      const buttons = [
+        ...trend(true).matchAll(
+          /<button [^>]*data-ask="[^>]*>(.*?)<\/button>/g,
+        ),
+      ];
+      assert.ok(buttons.length > 0);
+      for (const [button, inside] of buttons) {
+        assert.match(button, /title="Ask about this"/);
+        assert.match(button, /aria-label="Ask about this: [^"]+"/);
+        assert.equal(inside!.replace(/<svg.*<\/svg>/, ""), "");
+      }
     });
   });
 
   describe("given no chat", () => {
-    it("draws no button and no context on any of the four", () => {
-      ROWS().forEach(([page], row) => {
-        assert.deepEqual(asksOf(page(false)), [], SCREENS[row]);
-        assert.doesNotMatch(page(false), /Ask about this/, SCREENS[row]);
-      });
+    it("draws no button and no context", () => {
+      assert.deepEqual(asksOf(trend(false)), []);
+      assert.doesNotMatch(trend(false), /Ask about this/);
     });
   });
 });

@@ -135,7 +135,12 @@ function useFollowed(
     const stop = new AbortController();
     void (async () => {
       for (let wait: "change" | undefined; ; wait = "change") {
-        const next = await api.connection({ pod, connection: read.n, wait });
+        const next: ConnectionNow = await api.connection({
+          pod,
+          connection: read.n,
+          wait,
+        });
+
         if (stop.signal.aborted) return;
         if (next.broughtIn === true) return revalidate();
         flushSync(() => setNow({ of: read, now: next }));

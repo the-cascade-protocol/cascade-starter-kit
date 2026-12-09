@@ -206,7 +206,7 @@ export const KEPT_PLAIN: readonly string[] = [
 const SEALED_PATH = /^sealed\/(?:index\/\d+|[0-9a-f]{2}\/[0-9a-f]{62})$/;
 
 /** The file the runtime keeps beside a pod, under this name whatever the pod holds: its title. */
-export const ANSWERS_KEPT: readonly string[] = ["pod.json"];
+export const KEPT_BESIDE: readonly string[] = ["pod.json"];
 
 /**
  * The paths of a stored encrypted pod that are neither kept in the clear (`plain`, the pod's own by default) nor

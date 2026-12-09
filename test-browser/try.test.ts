@@ -261,7 +261,7 @@ const texts = (page: Page, selector: string): Promise<string[]> =>
 
 /**
  * What a person waits for on Martin's pages, in ms with the HTTP cache warm: the median of five, which fails over its
- * budget. On CI at the runtime pin of 9b8ac71 (9 December 2026), six runs gave medians of at most 472, 231, 439 and
+ * budget. On CI on 9 December 2026, six runs gave medians of at most 472, 231, 439 and
  * 204 ms. Each budget is about 1.5 times that, so a slow runner still passes and a wait that doubles fails: the pod page
  * at 980 / 566 ms, when `agreement()` read the tables' files on every call, passed under the old 1.5 times margin.
  */
@@ -296,10 +296,10 @@ interface Drawn {
 }
 
 /**
- * Records, in every page of the context, `performance.now()` when a pod's page first draws its table of kinds (`pod`),
- * a kind's page its first row (`kind`), and Alex's influenza vaccine named by CVX (`names`); a click starts the count
- * again.
- * Playwright's waits and the test's round trips are not in the number.
+ * Records, in every page of the context, `performance.now()` when a pod's page first draws its table of kinds (`pod`)
+ * and a kind's page its first row (`kind`); a click starts the count again. Playwright's waits and the test's round
+ * trips are not in the number.
+
  */
 function recordDraws(): void {
   const here = globalThis as unknown as Drawn;

@@ -105,10 +105,13 @@ Each calls the app's PodApi only, takes one kind of act, and has the consent tie
 the protocol gives that kind:
 
 - **free**, reads: `list_pods`; the store's calls `list_entries`, `get_entry`,
-  `get_record`, `counts`, `review`, `list_imports`, `get_import` and `subject`;
-  `find_changes`, `finding_rows` and `lab_series`;
+  `get_record`, `counts`, `review`, `left_out`, `list_imports`,
+  `list_activity`, `get_import` and `subject`; `find_changes`, `finding_rows`,
+  `lab_series` and `timeline`; `reference_table_checks`;
+
   and moving the app: `open_pod`,
   `open_trend`, `open_entry`, `open_classes`, `open_panel` and `open_table`.
+
 - **ask**, writes the person confirms first: `make_pod` (never encrypted),
   `check_tables` and `set_world_date`.
 - **never**, the tier of the kinds of act no tool takes, so what no tool calls: making an encrypted pod, its six words and

@@ -32,15 +32,12 @@ after(async () => {
 
 /**
  * The app is one page that draws every screen, so the server returns that page for any address a person opens, and
- * a file only at the file's own address. A view entry's id may hold a dot, so the server tells a screen's address
- * from a file's by what the browser says it wants.
+ * a file only at the file's own address, which no screen's address is shaped like.
+
  */
 describe("Answering an address a person opens with the app's page · appServer()", () => {
   describe("appServer({ pages })", () => {
-    let get: (
-      path: string,
-      headers?: Record<string, string>,
-    ) => Promise<readonly [number, string]>;
+    let get: (path: string) => Promise<readonly [number, string]>;
     before(async () => {
       const pages = await mkdtemp(join(tmpdir(), "pages-"));
       folders.push(pages);
@@ -53,26 +50,17 @@ describe("Answering an address a person opens with the app's page · appServer()
         back: () => undefined,
         pages,
       });
-      get = async (path, headers = {}) => {
-        const response = await app.request(`http://localhost${path}`, {
-          headers,
-        });
+      get = async (path) => {
+        const response = await app.request(`http://localhost${path}`);
         return [response.status, await response.text()] as const;
       };
     });
 
-    it("returns the app's page for a screen's address with a dot in it, when the browser is navigating", async () => {
-      assert.deepEqual(
-        await get("/pods/a/entries/x.1", { "sec-fetch-mode": "navigate" }),
-        [200, "<h1>the app</h1>"],
-      );
-    });
-
-    it("returns the app's page for that address when the request accepts HTML", async () => {
-      assert.deepEqual(
-        await get("/pods/a/entries/x.1", { accept: "text/html" }),
-        [200, "<h1>the app</h1>"],
-      );
+    it("returns the app's page for a screen's address", async () => {
+      assert.deepEqual(await get("/pods/a/kinds?entry=urn%3Ax.1"), [
+        200,
+        "<h1>the app</h1>",
+      ]);
     });
 
     it("returns a file of the built app at the file's own address", async () => {
@@ -81,10 +69,6 @@ describe("Answering an address a person opens with the app's page · appServer()
 
     it("responds 404 for a file there is not", async () => {
       assert.equal((await get("/nope.json"))[0], 404);
-    });
-
-    it("responds 404 for an address with a dot in it that asks for no page", async () => {
-      assert.equal((await get("/pods/a/entries/x.1"))[0], 404);
     });
   });
 

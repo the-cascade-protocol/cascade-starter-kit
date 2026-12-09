@@ -39,55 +39,35 @@ describe("Saying a File menu's note · didNote()", () => {
 });
 
 /**
- * An "Ask about this" button sends a first question that fits the kind of thing it sits beside, and an empty chat
- * offers up to four questions. Each is offered only when the pod holds what answers it.
+ * An empty chat offers up to three fixed questions, each only when the pod holds what answers it.
  */
-describe("Questions the chat offers before a person types · firstQuestion(), suggestedQuestions()", () => {
-  describe("firstQuestion(context)", () => {
-    for (const [context, question, title] of [
-      [
-        { kind: "finding", key: "k" },
-        "What does this change show?",
-        "returns `What does this change show?` for a lab change",
-      ],
-      [
-        { kind: "trend", test: "t" },
-        "What does this trend show?",
-        "returns `What does this trend show?` for a trend",
-      ],
-      [
-        { kind: "entry", id: "e" },
-        "What is this, and where did it come from?",
-        "returns `What is this, and where did it come from?` for a view entry",
-      ],
-    ] as const)
-      it(title, () => {
-        assert.equal(said.firstQuestion(context), question);
-      });
-
-    it("returns undefined for a kind it does not know, a name every object has, such as `toString`, included", () => {
-      assert.equal(said.firstQuestion({ kind: "other" }), undefined);
-      assert.equal(said.firstQuestion({ kind: "toString" }), undefined);
-      assert.equal(said.firstQuestion(undefined), undefined);
-    });
-  });
-
-  describe("suggestedQuestions(kinds)", () => {
+describe("Questions the chat offers before a person types · suggestedQuestions()", () => {
+  describe("suggestedQuestions(kinds, stopped)", () => {
     const FIRST = "Find anything interesting in this pod";
 
     it("offers `Find anything interesting in this pod` when the pod holds any entry", () => {
       assert.deepEqual(
-        said.suggestedQuestions([{ kind: "allergy", entries: 2 }]),
+        said.suggestedQuestions([{ kind: "allergy", entries: 2 }], false),
         [FIRST],
       );
     });
 
-    it("offers the two medication questions after it when the pod holds medications", () => {
+    it("offers `What are my active medications?` after it when the pod holds medications", () => {
       assert.deepEqual(
-        said.suggestedQuestions([
-          { kind: "allergy", entries: 0 },
-          { kind: "medication", entries: 3 },
-        ]),
+        said.suggestedQuestions(
+          [
+            { kind: "allergy", entries: 0 },
+            { kind: "medication", entries: 3 },
+          ],
+          false,
+        ),
+        [FIRST, "What are my active medications?"],
+      );
+    });
+
+    it("offers `Which medications have I stopped?` last only when the store holds a stopped medication", () => {
+      assert.deepEqual(
+        said.suggestedQuestions([{ kind: "medication", entries: 3 }], true),
         [
           FIRST,
           "What are my active medications?",
@@ -98,10 +78,10 @@ describe("Questions the chat offers before a person types · firstQuestion(), su
 
     it("offers none for a pod with no entry", () => {
       assert.deepEqual(
-        said.suggestedQuestions([{ kind: "medication", entries: 0 }]),
+        said.suggestedQuestions([{ kind: "medication", entries: 0 }], false),
         [],
       );
-      assert.deepEqual(said.suggestedQuestions([]), []);
+      assert.deepEqual(said.suggestedQuestions([], false), []);
     });
   });
 });

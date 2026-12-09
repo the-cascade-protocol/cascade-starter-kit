@@ -38,21 +38,15 @@ const ADDRESS = addresses();
 /** What the handler answers itself, served or not, and never as the app's page: the routes that read a pod. */
 const SERVED = /^\/(?:api\/|tools(?:\/|$)|chat$)/;
 
-/**
- * An address a person opens rather than a file a page reads. An id may hold a dot, so a last part with one is a page
- * only when the request is a navigation or asks for HTML.
- */
-const isPage = (path: string, headers: Headers) =>
-  !SERVED.test(path) &&
-  (!/\.[^/]*$/.test(path) ||
-    headers.get("sec-fetch-mode") === "navigate" ||
-    (headers.get("accept") ?? "").includes("text/html"));
+/** An address a person opens rather than a file a page reads: no screen's last part holds a dot, and every file's does. */
+const isPage = (path: string) => !SERVED.test(path) && !/\.[^/]*$/.test(path);
 
 /** `app` serving the built app in `folder`: its files as they are, and its `index.html` for any page a person opens. */
 export function withPages<T extends Hono<Bound>>(app: T, folder: string): T {
   let page: Promise<string> | undefined;
   app.get("*", serveStatic({ root: folder }), async (c, next) => {
-    if (!isPage(c.req.path, c.req.raw.headers)) return next();
+    if (!isPage(c.req.path)) return next();
+
     page ??= readFile(join(folder, "index.html"), "utf8");
     return c.html(await page);
   });

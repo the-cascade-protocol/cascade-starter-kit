@@ -2,15 +2,12 @@
 // host's chat names a model; the chat window listens for its click, so a screen never knows the chat.
 import { createContext, useContext } from "react";
 
-/** What an "Ask about this" is about, by the thing's own key, never its text: the model reaches it through its tools. */
-export type Asked =
-  | { readonly kind: "finding"; readonly key: string }
-  | { readonly kind: "entry"; readonly id: string }
-  | {
-      readonly kind: "trend";
-      readonly test: string;
-      readonly medication?: string;
-    };
+/** What an "Ask about this" is about, a trend, by its test and medication, never its text: the model reaches it through its tools. */
+export interface Asked {
+  readonly kind: "trend";
+  readonly test: string;
+  readonly medication?: string;
+}
 
 const AskContext = createContext(false);
 

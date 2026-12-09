@@ -68,10 +68,9 @@ type Api = {
   close(): Promise<void>;
 };
 type Schema = { properties?: Record<string, unknown> };
-const { changeSaid, entryId, NEVER, TOOLS } =
+const { changeSaid, NEVER, TOOLS } =
   (await import("cascade-runtime/app")) as unknown as {
     changeSaid: (finding: unknown, about: Map<string, unknown>) => string;
-    entryId: (entry: string) => string;
     NEVER: { op: string; with?: string }[];
     TOOLS: {
       name: string;
@@ -369,7 +368,7 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
         `/pods/${STATIN}/trend?test=18262-6&medication=617310`,
       );
       const lab = pods.get(STATIN)!.store!.labResults!() as unknown as Row[];
-      const entries = new Set(lab.map((row) => entryId(textRow(row).entry!)));
+      const entries = new Set(lab.map((row) => textRow(row).entry!));
       for (const each of findings) {
         assert.match(
           each.said,
@@ -454,7 +453,7 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
   });
 
   describe('given a chat begun from an "Ask about this" button (`context`)', () => {
-    const context = { kind: "finding", key: "start:617310:18262-6" };
+    const context = { kind: "trend", test: "18262-6", medication: "617310" };
     let asked: string;
     let plain: string;
 
@@ -1103,23 +1102,18 @@ describe("Checking a chat request before the model is called · POST /chat", () 
         /context must be/,
       ],
       [
-        "returns 400 for a finding's `context` with a property of another kind",
-        { ...good, context: { kind: "finding", key: "x", id: "y" } },
+        "returns 400 for a trend's `context` with a property it does not take",
+        { ...good, context: { kind: "trend", test: "t", id: "y" } },
         /context must be/,
       ],
       [
-        "returns 400 for a finding's `context` with no `key`",
-        { ...good, context: { kind: "finding" } },
+        "returns 400 for a trend's `context` with no `test`",
+        { ...good, context: { kind: "trend" } },
         /context must be/,
       ],
       [
-        "returns 400 for an entry's `context` whose `id` is no text",
-        { ...good, context: { kind: "entry", id: 7 } },
-        /context must be/,
-      ],
-      [
-        "returns 400 for a `context` of a kind it does not take, such as the old Worth a look's",
-        { ...good, context: { kind: "worth", entry: "e1" } },
+        "returns 400 for a `context` of a kind it does not take, such as the old entry's",
+        { ...good, context: { kind: "entry", id: "e1" } },
         /context must be/,
       ],
       [
@@ -1129,7 +1123,7 @@ describe("Checking a chat request before the model is called · POST /chat", () 
       ],
       [
         "returns 400 for a `context` key over 200 characters",
-        { ...good, context: { kind: "finding", key: "x".repeat(201) } },
+        { ...good, context: { kind: "trend", test: "x".repeat(201) } },
         /context must be/,
       ],
       [
@@ -1174,7 +1168,7 @@ describe("Checking a chat request before the model is called · POST /chat", () 
       const accepted = [
         good,
         { ...good, id: "chat-1", trigger: "submit-message", messageId: "m1" },
-        { ...good, context: { kind: "entry", id: "e1" } },
+        { ...good, context: { kind: "trend", test: "18262-6" } },
         { ...good, messages: [user("open it"), answered] },
       ];
       const fake = fakeModel(accepted.map(() => reply("Done.")));

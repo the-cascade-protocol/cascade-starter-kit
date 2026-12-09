@@ -106,6 +106,7 @@ const stored = {
         name: "metformin 500 MG Oral Tablet",
         notation: "861007",
         date: "2024-04-15",
+        dateIs: "end of use",
       },
       test: { code: "http://loinc.org/rdf/4548-4", name: "Hemoglobin A1c" },
       unit: "%",
@@ -210,13 +211,13 @@ describe("A pod's page from its store · StoredPod", () => {
     assert.doesNotMatch(text, /LOINC/);
   });
 
-  it("lists each lab change: its test, medication, when, direction and means", () => {
+  it("lists each lab change: its test, medication, when and which of its dates that is, direction and means", () => {
     const text = textOf(markup);
     for (const said of [
       "Lab changes",
       "Hemoglobin A1c",
       "metformin 500 MG Oral Tablet",
-      "after stop 2024-04-15",
+      "after stop 2024-04-15 (end of use)",
       "up",
       "6.6",
       "7.8",
@@ -352,12 +353,14 @@ describe("An entry's page from its store · KindsScreen", () => {
     assert.match(textOf(markup), /This material contains content from LOINC\./);
   });
 
-  it("says why the tables could not name it", () => {
-    const text = textOf(
-      drawn.kindsScreen({ ...value, said: [], failed: "codes: no tables" }),
-    );
-    assert.match(text, /Not read/);
-    assert.match(text, /codes: no tables/);
-    assert.match(text, /K/);
+  it("says why the tables could not name it, and is headed by the entry's own name", () => {
+    const unnamed = drawn.kindsScreen({
+      ...value,
+      said: [],
+      failed: "codes: no tables",
+    });
+    assert.match(textOf(unnamed), /Not read/);
+    assert.match(textOf(unnamed), /codes: no tables/);
+    assert.match(unnamed, /<h1>K<\/h1>/);
   });
 });
