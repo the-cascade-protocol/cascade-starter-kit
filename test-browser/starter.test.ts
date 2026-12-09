@@ -1667,7 +1667,8 @@ describe("Encrypting a pod with six words · Encrypt this pod with six words", (
     }
   });
 
-  test("with an encrypted pod and a plain one, each holding Ines Calloway's record brought in", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with an encrypted pod and a plain one, each holding Ines Calloway's record brought in", async (t) => {
     let own = await startStarter({});
     try {
       const { pod, words } = await encryptedPodWithWords("Wren Sealed", own);

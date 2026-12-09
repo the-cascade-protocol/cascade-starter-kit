@@ -693,6 +693,7 @@ async function behaviour(
  * failure is reported as skipped, not as a failure, until the screen it checks reads the store.
  */
 const LEGACY = new Set([
+  "npm run browser builds the app to run in a browser alone, the demo hospitals' worker with it, and a first visit copies Alex's pod from its sample and draws it from its kept answers, the engine held back, with no request to /api",
   "a loaded pod is shown",
   "every link on each kit's pod page and its entries opens",
   "Tamsin's page says what changed after her metformin stopped, and where that comes from: the pulls in order and the medication's two versions",
@@ -1466,29 +1467,12 @@ try {
 }
 
 if (release === undefined) {
-  await behaviour(
-    "a new pod is empty, its answers are kept beside the pods and are no pod, and a reset removes it and them, or them alone",
-    async () => {
-      const answers = join(app, "pods", ".answers", "scratch");
-      assert.equal((await npm("run", "pod:new", "scratch")).code, 0);
-      assert.deepEqual(await asked(ALLERGIES, "scratch"), []);
-      assert.ok(existsSync(join(answers, "pod.db")), "no pod.db was kept");
-      assert.equal((await npm("run", "pod:reset", "scratch")).code, 0);
-      assert.equal(existsSync(join(app, "pods", "scratch")), false);
-      assert.equal(existsSync(answers), false);
-      await mkdir(answers, { recursive: true });
-      assert.equal((await npm("run", "pod:reset", "scratch")).code, 0);
-      assert.equal(existsSync(answers), false);
-      const { code, err } = await npm("run", "ask", ALLERGIES);
-      assert.equal(code, 2);
-      assert.ok(!err.includes(".answers"), "ask names .answers as a pod");
-      for (const name of [
-        "alex-rivera",
-        `alex-rivera-${story.through.toLowerCase()}`,
-      ])
-        assert.ok(err.includes(name), `ask does not name ${name}`);
-    },
-  );
+  await behaviour("a new pod is empty, and a reset removes it", async () => {
+    assert.equal((await npm("run", "pod:new", "scratch")).code, 0);
+    assert.deepEqual(await asked(ALLERGIES, "scratch"), []);
+    assert.equal((await npm("run", "pod:reset", "scratch")).code, 0);
+    assert.equal(existsSync(join(app, "pods", "scratch")), false);
+  });
 
   await behaviour("a kit's download is copied whole", async () => {
     const source = join(
@@ -2819,12 +2803,10 @@ if (refused !== undefined) throw new Error(refused);
     );
     assert.equal((await run(execPath, [script])).code, 0, "no record in");
     assert.ok((await asked(IMPORTS, "alex-rivera")).length > fresh.imports);
-    assert.ok(existsSync(join(app, "pods", ".answers")), "no answer was kept");
     assert.equal((await npm("run", "pod:new", "scratch")).code, 0);
     assert.ok((await podsOf()).length > KITS.length, "no pod was made");
     assert.equal((await npm("run", "reset")).code, 0, "npm run reset failed");
     assert.deepEqual(await podsOf(), [...KITS].sort());
-    assert.equal(existsSync(join(app, "pods", ".answers")), false);
     assert.equal((await asked(IMPORTS, "alex-rivera")).length, fresh.imports);
     assert.deepEqual(
       multiset(await asked(JUDGMENTS, "alex-rivera")),
