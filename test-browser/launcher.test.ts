@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
 import { TEST_DIRECTORY } from "cascade-runtime";
 import { type Served, servePages } from "../try/build/serve.js";
-import { settled, tiles, watched } from "./shown.js";
+import { kindsShown, settled, watched } from "./shown.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PAGES = join(ROOT, "build", "pages");
@@ -182,7 +182,7 @@ describe("The SMART Health IT launcher, in try/ · npm run test:launcher", () =>
       );
       await t.test("shows a record on the pod's page", async () => {
         assert.ok(
-          (await tiles(page)).size > 0,
+          (await kindsShown(page)).size > 0,
           "the pod's page shows no record",
         );
       });

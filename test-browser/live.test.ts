@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
-import { settled, tiles, watched } from "./shown.js";
+import { kindsShown, settled, watched } from "./shown.js";
 
 /** Pages' deploy, and the ten minutes it caches a page for. */
 const DEPLOY = 15 * 60_000;
@@ -76,7 +76,7 @@ describe("The deployed site · PAGES_URL, COMMIT", () => {
       });
       await t.test("shows Alex Rivera's allergies", async () => {
         assert.ok(
-          ((await tiles(page)).get("Allergies") ?? 0) > 0,
+          ((await kindsShown(page)).get("allergy") ?? 0) > 0,
           `${site}try/ shows Alex with no allergy`,
         );
       });
