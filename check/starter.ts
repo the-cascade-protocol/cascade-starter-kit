@@ -1898,7 +1898,7 @@ if (release === undefined) {
           });
           assert.match(
             (await row.first().textContent()) ?? "",
-            /after start.*down.*162.*98\.3/,
+            /after start.*down.*161\.67.*98\.33/,
             "no lab change says the test was lower after the medication was prescribed, with both means",
           );
           const trend = new URL(
