@@ -82,7 +82,7 @@ async function codesSaid(
 ): Promise<CodeSaid[]> {
   if (codes.length === 0) return [];
   try {
-    return (await api.codes({ pod, codes })).codes;
+    return (await api.codes({ pod, codes: [...codes] })).codes;
   } catch {
     return [];
   }
@@ -294,7 +294,7 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
     holds("variant-interpretation")
       ? api
           .agreement({ pod })
-          .then(({ rows }) => rows)
+          .then(({ rows }) => rows as unknown as AgreementRow[])
           .catch((): AgreementRow[] => [])
       : [],
   ]);

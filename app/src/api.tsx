@@ -63,15 +63,17 @@ export interface PodApi extends WritesApi, HospitalsApi {
   /** What the pod's current tables say of each code. */
   codes(input: {
     pod: string;
-    codes: readonly string[];
+    codes: string[];
   }): Promise<{ codes: CodeSaid[] }>;
   /** How each report that states an ACMG classification stands to the ClinVar row its variant finds. */
-  agreement(input: { pod: string }): Promise<{ rows: AgreementRow[] }>;
+  agreement(input: {
+    pod: string;
+  }): Promise<{ rows: readonly Readonly<Record<string, string>>[] }>;
   /** A change tool's answer: `find_changes` gives the pod's lab changes. */
   tool(input: {
     pod: string;
     tool: string;
-    input?: object;
+    input?: Record<string, unknown>;
   }): Promise<{ value: unknown }>;
 }
 
