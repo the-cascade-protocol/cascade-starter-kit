@@ -1660,7 +1660,7 @@ describe("Seeing what changed after a medication · find_changes, trend", () => 
         },
       );
       await t.test("gives the two means", async () => {
-        assert.match(said, /162 .*98\.3 .*mg\/dL/);
+        assert.match(said, /161\.67 98\.33 mg\/dL/);
       });
 
       await inPlace(page, () => change.locator("a").first().click());
