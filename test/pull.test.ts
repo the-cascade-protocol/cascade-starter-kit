@@ -58,11 +58,15 @@ describe("Reaching the demo hospitals from the Node server · nodeHospitals()", 
         redirect: "manual",
       });
       returned = reached.back(new URL(approved.headers.get("location")!));
-      pulledThere = await api.connection({
-        pod: "pod",
-        connection: n,
-        wait: true,
-      });
+      // A wait answers after 25 s, settled or not, and the page asks again; the first sign-in to a pod takes its
+      // reference tables into the pod's store, which takes longer than one wait.
+      do
+        pulledThere = await api.connection({
+          pod: "pod",
+          connection: n,
+          wait: true,
+        });
+      while (!pulledThere.settled);
     });
 
     after(async () => {

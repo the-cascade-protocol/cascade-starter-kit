@@ -88,9 +88,18 @@ async function namesOf(
   const codes = found.flatMap(({ medication, test }) =>
     medication.code === undefined ? [test.code] : [medication.code, test.code],
   );
-  const tables = await api
+  // `names` is the store's (the-cascade-protocol/cascade-runtime-js#1180); a runtime without it names none.
+  const tables = (await api
     .tables({ pod: (input as { pod: string }).pod })
-    .catch(() => undefined);
+    .catch(() => undefined)) as
+    | {
+        names?(codes: readonly string[]): readonly {
+          code: string;
+          label: string;
+          origin: string;
+        }[];
+      }
+    | undefined;
   return new Map(
     (tables?.names?.(codes) ?? []).map(({ code, label, origin }) => [
       code,

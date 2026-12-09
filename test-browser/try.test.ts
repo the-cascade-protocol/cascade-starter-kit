@@ -276,6 +276,13 @@ let tobias: Joined;
 const worthText = ({ sentence, tag }: { sentence: string; tag?: string }) =>
   tag === undefined ? sentence : `${sentence} ${tag}`;
 
+async function answersOf(pod: Pod): Promise<Answers> {
+  const answers: Answers = {};
+  for (const question of view.QUESTIONS)
+    answers[question] = await pod.ask(question);
+  return answers;
+}
+
 /** The sentences the connection's box says of what each source of a pull holds. */
 const hasLines = (
   hospital: string,
