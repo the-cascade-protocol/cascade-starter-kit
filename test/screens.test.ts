@@ -11,8 +11,6 @@ import {
 import {
   closeStoryPods,
   GROUPS,
-  HISTORY,
-  LABS,
   said,
   type Story,
   storyPods,
@@ -109,10 +107,9 @@ const count = (markup: string, part: string | RegExp) =>
 /** A story pod's trend page for the test and medication asked, as the app draws it from what PodApi's `trend` answers. */
 function trendOf(
   name: string,
-  { answers, changes }: Story,
+  { labs, medications, changes }: Story,
   asked: { test?: string; medication?: string },
 ) {
-  const labs = answers[LABS]!;
   const strongest = changes.find(
     ({ direction }: LabChange) => direction !== "not enough results",
   );
@@ -131,7 +128,7 @@ function trendOf(
     read: {
       labs,
       series: labSeriesIn(labs, input!.test),
-      timeline: timelineIn(answers[HISTORY]!),
+      timeline: timelineIn(medications),
       medication: input!.medication,
     },
   });

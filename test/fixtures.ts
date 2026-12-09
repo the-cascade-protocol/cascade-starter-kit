@@ -44,13 +44,11 @@ export const ALLERGIES = "pod/My active allergies";
 export const CONDITIONS = "pod/My active conditions";
 export const LABS = "pod/My lab results";
 export const MEDICATIONS = "pod/My medication history";
-export const HISTORY = "pod/My medication history";
 export const SEEN = "pod/What was seen more than once";
 export const REVIEW = "entry/What needs review";
 export const SOURCES = "entry/Where it came from";
 export const VARIANTS = "pod/My genetic variants";
 export const REPORTS = "pod/What each report says of a variant";
-const IMPORTS = "pod/What each import brought in";
 
 export const GROUPS = {
   iri: "urn:uuid:c1a6678c-2b4d-4287-b852-9039e6a71afd",
@@ -209,7 +207,10 @@ export const VARIANTS_SAID = {
 
 export interface Story {
   pod: Pod;
-  answers: Record<string, Row[]>;
+  /** The pod's lab result rows, as its store gives them. */
+  labs: Row[];
+  /** The pod's medication rows, as its store gives them. */
+  medications: Row[];
   changes: LabChange[];
 }
 
@@ -228,30 +229,13 @@ export function storyPods(): Promise<Map<string, Story>> {
         pullFiles(pull, "north"),
       );
       assert.equal(imported.refused, undefined, patient);
-      const answers = Object.fromEntries(
-        await Promise.all(
-          [
-            ...new Set([
-              SOURCES,
-              SEEN,
-              REVIEW,
-              VARIANTS,
-              REPORTS,
-              HISTORY,
-              IMPORTS,
-              ...(app.SECTIONS as { question?: string }[]).flatMap(
-                ({ question }) => question ?? [],
-              ),
-            ]),
-          ].map(
-            async (question) => [question, await pod.ask(question)] as const,
-          ),
-        ),
-      );
+      const labs = [...pod.store!.labResults!()] as Row[];
+      const medications = [...pod.store!.medicationHistory!()] as Row[];
       stories.set(patient, {
         pod,
-        answers,
-        changes: changesIn(answers[HISTORY]!, answers[LABS]!, { limit: 20 }),
+        labs,
+        medications,
+        changes: changesIn(medications, labs, { limit: 20 }),
       });
     }
     return stories;

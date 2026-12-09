@@ -12,20 +12,8 @@ import {
   type Route,
   type Worker as PageWorker,
 } from "playwright";
-import {
-  connect,
-  DEMO_PLAN,
-  type Imported,
-  type Pod,
-  pull,
-  pullFiles,
-  type Row,
-} from "cascade-runtime";
-import {
-  demoFetch,
-  hospitalId,
-  recordsAt,
-} from "@the-cascade-protocol/sandbox";
+import { type Imported, type Pod } from "cascade-runtime";
+import { recordsAt } from "@the-cascade-protocol/sandbox";
 import {
   loadHospital,
   loadHospitals,
@@ -33,6 +21,7 @@ import {
 } from "@the-cascade-protocol/sandbox/node";
 import * as oxigraph from "oxigraph";
 import { installedParts } from "cascade-runtime/fixtures";
+import { keptStore } from "cascade-runtime/store";
 import { terms } from "cascade-runtime/terms";
 import { openPodWith, samplesToPublish } from "cascade-runtime/published";
 import { type Served, servePages } from "../try/build/serve.js";
@@ -158,31 +147,14 @@ const ENGINE = /\/web_bg\.wasm$/;
 /** An adapter's module, in its folder among the components. */
 const MODULE = "dist/adapter.js";
 
-type Answers = Record<string, Row[]>;
 interface Person {
   readonly name: string;
   readonly family: string;
   readonly given: string;
   readonly at: readonly { readonly name: string; readonly fhirBase: string }[];
 }
-interface Section {
-  readonly title: string;
-  readonly question?: string;
-}
-/** What the test reads of what the pages say: `cascade-runtime/app`'s, which both pages draw with, and the app's tiles. */
+/** What the test reads of what the pages say: `cascade-runtime/app`'s, which both pages draw with, and the app's. */
 interface Library {
-  sectionRows(section: Section, answers: Answers): Row[];
-  worthALook(
-    answers: Answers,
-    about: Map<string, unknown> | undefined,
-    said: unknown,
-    sections: readonly Section[],
-  ): { sentence: string; entry: string; tag?: string }[];
-  entryId(entry: string): string;
-  placeOf(row: Row): string;
-  counted(records: Readonly<Record<string, number>>): string;
-  day(text: string): string;
-  dayAtInWords(time: number): string;
   demoPeople(demo: unknown): Person[];
   familyFirst(person: Person): string;
   slug(person: string): string;
@@ -191,46 +163,11 @@ const library = (await import("cascade-runtime/app")) as unknown as Library;
 const kit = (await import(
   pathToFileURL(join(ROOT, "app", "said.ts")).href
 )) as {
-  SECTIONS: readonly Section[];
   hospitalName(name: string): string;
 };
-const SEEN = "pod/What was seen more than once";
 const view = {
   ...library,
   ...kit,
-  worthALook: (
-    answers: Answers,
-    about?: Map<string, unknown>,
-    said?: unknown,
-  ) => library.worthALook(answers, about, said, kit.SECTIONS),
-  dayInWords: (asOf: string) => library.dayAtInWords(Date.parse(asOf)),
-  /** Every question the pod's page reads: the app's tiles' and the ones every pod's page asks. */
-  QUESTIONS: [
-    ...new Set([
-      "entry/Where it came from",
-      SEEN,
-      "entry/What needs review",
-      "pod/My genetic variants",
-      "pod/What each report says of a variant",
-      "pod/My medication history",
-      "pod/What each import brought in",
-      ...kit.SECTIONS.flatMap(({ question }) => question ?? []),
-    ]),
-  ],
-  /** Where each entry seen more than once was seen, by place as a page says it, and from how many places. */
-  seenAt(answers: Answers) {
-    const seen = new Map<string, { places: string[]; across: number }>();
-    for (const row of answers[SEEN] ?? []) {
-      const entry = String(row.entry);
-      if (!seen.has(entry))
-        seen.set(entry, { places: [], across: Number(row.places) });
-      const { places } = seen.get(entry)!;
-      const place = library.placeOf({ hospital: String(row.place) });
-      if (row.place !== undefined && !places.includes(place))
-        places.push(place);
-    }
-    return seen;
-  },
   /** The person a hospital's Patient file is about: its official name, else its first. */
   patientName(bundle: unknown): string | undefined {
     const patients = (
@@ -257,41 +194,14 @@ interface Patient {
 
 let served: Served;
 let browser: Browser;
-/** A demo person, what Node's look says of each hospital's pull, and what the pulls bring in. */
+/** A demo person, their patient ID at each hospital, and how many records of each type those hold. */
 interface Joined {
   person: Person;
   patients: Map<string, string>;
-  has: Map<string, string[]>;
-  worth: string[];
-  worthLinks: string[];
-  /** How many records of each type the person's hospitals hold, before the pod joins any. */
   held: Map<string, number>;
-  /** The entry both hospitals recorded; its IRI comes from the records, so Node and the browser name it alike. */
-  seenAtBoth: string | undefined;
 }
 /** Tobias Fenn, whom only North holds. */
 let tobias: Joined;
-
-/** A Worth a look line as the page's text reads it: its sentence, then its tag. */
-const worthText = ({ sentence, tag }: { sentence: string; tag?: string }) =>
-  tag === undefined ? sentence : `${sentence} ${tag}`;
-
-async function answersOf(pod: Pod): Promise<Answers> {
-  const answers: Answers = {};
-  for (const question of view.QUESTIONS)
-    answers[question] = await pod.ask(question);
-  return answers;
-}
-
-/** The sentences the connection's box says of what each source of a pull holds. */
-const hasLines = (
-  hospital: string,
-  sources: readonly { records: Readonly<Record<string, number>> }[],
-): string[] =>
-  sources.map(
-    (source) =>
-      `What ${view.hospitalName(hospital)} has: ${view.counted(source.records) || "nothing"}.`,
-  );
 
 /** The demo person with this name, the hospital that holds them (alone, unless `alone` is false), and their patient id there. */
 async function demoPatient(
@@ -323,81 +233,35 @@ async function demoPatient(
 
 /** A Node pod in memory, opened by the installed package over the starter tables it carries, which the page ships. */
 async function pageTablesPod(): Promise<Pod> {
-  return openPodWith(await installedParts());
+  return openPodWith({ ...(await installedParts()), keepStore: keptStore });
 }
 
-/** What Node pulls of the demo person with this family name at each of their hospitals, and the pod the pulls make. */
-async function nodeJoin(family: string): Promise<Joined> {
-  const demo = await loadHospitals();
+/** The demo person with this family name, their patient ID at each of their hospitals, and the records those hold. */
+function nodeJoin(
+  demo: Awaited<ReturnType<typeof loadHospitals>>,
+  family: string,
+): Joined {
   const person = view.demoPeople(demo).find((each) => each.family === family);
   assert.ok(person, `no demo person is named ${family}`);
   const patients = new Map<string, string>();
-  const has = new Map<string, string[]>();
   const held = new Map<string, number>();
-  const pod = await pageTablesPod();
-  try {
-    for (const hospital of person.at) {
-      const loaded = demo.find(
-        (each) => each.hospital.fhirBase === hospital.fhirBase,
-      );
-      assert.ok(loaded);
-      const id = Object.entries(loaded.patients).find(
-        ([, bundle]) => view.patientName(bundle) === person.name,
-      )?.[0];
-      assert.ok(id);
-      patients.set(hospital.name, id);
-      for (const resource of recordsAt(loaded.patients[id]!))
-        held.set(
-          resource.resourceType,
-          (held.get(resource.resourceType) ?? 0) + 1,
-        );
-      const fetch = demoFetch([{ ...loaded, autoApprove: id }]);
-      const connection = await connect(
-        { name: hospital.name, vendor: "demo", fhirBase: hospital.fhirBase },
-        {
-          clientId: "cascade-runtime-demo",
-          redirectUri: "http://127.0.0.1/try/signed-in.html",
-          scopes: ["launch/patient", "patient/*.read"],
-        },
-        {
-          fetch,
-          signIn: async (authorize) =>
-            new URL(
-              (await fetch(authorize, { redirect: "manual" })).headers.get(
-                "Location",
-              ) ?? "",
-            ),
-        },
-      );
-      const files = pullFiles(
-        await pull(connection, DEMO_PLAN),
-        hospitalId(loaded),
-      );
-      has.set(hospital.name, hasLines(hospital.name, await pod.look(files)));
-      const imported = await importClaimingEveryProfile(pod, files);
-      assert.equal(imported.refused, undefined);
-    }
-    const answers = await answersOf(pod);
-    const both = person.at.map(({ name }) => view.hospitalName(name));
-    const seenAtBoth = [...view.seenAt(answers)].find(([, { places }]) =>
-      both.every((name) => places.includes(name)),
+  for (const hospital of person.at) {
+    const loaded = demo.find(
+      (each) => each.hospital.fhirBase === hospital.fhirBase,
+    );
+    assert.ok(loaded);
+    const id = Object.entries(loaded.patients).find(
+      ([, bundle]) => view.patientName(bundle) === person.name,
     )?.[0];
-    return {
-      seenAtBoth,
-      person,
-      patients,
-      has,
-      held,
-      worth: view.worthALook(answers).map(worthText),
-      worthLinks: view
-        .worthALook(answers)
-        .map(({ entry }) =>
-          AT.entryLink(view.slug(person.name), view.entryId(entry)),
-        ),
-    };
-  } finally {
-    await pod.close();
+    assert.ok(id);
+    patients.set(hospital.name, id);
+    for (const resource of recordsAt(loaded.patients[id]!))
+      held.set(
+        resource.resourceType,
+        (held.get(resource.resourceType) ?? 0) + 1,
+      );
   }
+  return { person, patients, held };
 }
 
 before(async () => {
@@ -407,7 +271,7 @@ before(async () => {
   SAMPLE_SLUGS = [...kits.keys()].sort();
   SAMPLE_PODS = SAMPLE_SLUGS.map((slug) => kits.get(slug) ?? slug);
   assert.ok(SAMPLE_SLUGS.length > 0, "samplesToPublish names no sample");
-  tobias = await nodeJoin("Fenn");
+  tobias = nodeJoin(await loadHospitals(), "Fenn");
   served = await servePages(PAGES);
   browser = await chromium.launch();
 });
@@ -586,33 +450,34 @@ interface After {
   readonly rows: string[][];
 }
 
-const QUESTIONS = ["pod/My active allergies", "pod/My active medications"];
+/** The lists the import comparison reads after each import: the pod's active allergies and medications. */
+const QUESTIONS = [
+  { kind: "allergy", status: "active" },
+  { kind: "medication", status: "active" },
+];
 
-/** The import and the rows of the questions after it; self-contained, so the page runs it from its source as Node does. */
+/** The import and the entries of the lists after it, from the pod's store; self-contained, so the page runs it from its source as Node does. */
 async function shownAfter(
   pod: Pod,
   imported: Imported,
-  questions: readonly string[],
+  questions: readonly { kind: string; status: string }[],
 ): Promise<After> {
   const rows: string[][] = [];
-  for (const question of questions)
-    for (const row of await pod.ask(question))
+  for (const list of questions) {
+    const { entries } = pod.store!.entries!({ ...list, limit: 500 }) as {
+      entries: Record<string, unknown>[];
+    };
+    for (const entry of entries)
       rows.push([
-        question,
-        ...Object.entries(row)
+        `${list.kind} ${list.status}`,
+        ...Object.entries(entry)
           .sort(([a], [b]) => (a < b ? -1 : 1))
-          .map(
-            ([column, value]) =>
-              `${column}=${[value]
-                .flat()
-                .map((each) =>
-                  each.startsWith(pod.address)
-                    ? each.slice(pod.address.length)
-                    : each,
-                )
-                .join("; ")}`,
-          ),
+          .map(([column, value]) => {
+            const text = String(value);
+            return `${column}=${text.startsWith(pod.address) ? text.slice(pod.address.length) : text}`;
+          }),
       ]);
+  }
   return {
     ...(imported.refused === undefined ? {} : { refused: imported.refused }),
     claimedProfiles: imported.claimedProfiles.length,
@@ -1184,7 +1049,10 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
         const { openPod } = (await import(
           "cascade-runtime" as string
         )) as typeof import("cascade-runtime");
-        (globalThis as unknown as { pod: Pod }).pod = await openPod();
+        // The browser's openPod keeps a store when `store` is true.
+        (globalThis as unknown as { pod: Pod }).pod = await openPod(undefined, {
+          store: true,
+        } as never);
       });
 
       /** Where the page reads the module of each adapter the app follows: its folder among the components, by its commit. */
@@ -1228,7 +1096,7 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
               const run = new Function(`return ${source}`)() as (
                 pod: Pod,
                 imported: Imported,
-                questions: readonly string[],
+                questions: typeof QUESTIONS,
               ) => Promise<After>;
               const claiming = new Function(`return ${claimingSource}`)() as (
                 pod: Pod,
@@ -1730,8 +1598,7 @@ describe("Naming records by the reference tables · try/tables/", () => {
     }
   });
 
-  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
-  test.skip("with Priya Natarajan's sample pod, once the tables are ready", async (t) => {
+  test("with Priya Natarajan's sample pod, at its panel and class screens", async (t) => {
     const context = await browser.newContext();
     await context.addInitScript(recordDraws);
     try {
@@ -1742,42 +1609,9 @@ describe("Naming records by the reference tables · try/tables/", () => {
         timeout: 60_000,
       });
       await page.goto(
-        `${served.url}${AT.pod("priya-natarajan")}#see-lab-results`,
+        `${served.url}${AT.pod("priya-natarajan")}panel?panel=${encodeURIComponent("http://loinc.org/rdf/24326-1")}`,
       );
       await settled(page);
-      await page.waitForSelector('body[data-tables="ready"]', {
-        timeout: 120_000,
-      });
-      const tests = (
-        await page
-          .locator("#see-lab-results tbody td:first-child")
-          .allInnerTexts()
-      ).map((text) => text.trim());
-      await t.test(
-        "names her potassium result by LOINC, not by the record's own name",
-        async () => {
-          assert.ok(
-            tests.includes("Potassium [Moles/volume] in Serum or Plasma"),
-            `no potassium result is named by LOINC among ${tests.join("; ")}`,
-          );
-          assert.ok(
-            !tests.includes("Potassium"),
-            "a result keeps the record's own name",
-          );
-        },
-      );
-      await inPlace(page, () =>
-        page
-          .locator("#see-lab-results tbody td:first-child a", {
-            hasText: "Potassium",
-          })
-          .first()
-          .click(),
-      );
-      await page.waitForSelector("text=In LOINC panels", { timeout: 60_000 });
-      await inPlace(page, () =>
-        page.locator('main a[href$="24326-1"]').click(),
-      );
       await page.waitForFunction(
         () =>
           document
@@ -1786,18 +1620,15 @@ describe("Naming records by the reference tables · try/tables/", () => {
         undefined,
         { timeout: 120_000 },
       );
-      await t.test(
-        "opens the electrolytes panel from her potassium result",
-        async () => {
-          const { pathname, searchParams } = new URL(page.url());
-          assert.equal(pathname, "/try/pods/priya-natarajan/panel");
-          assert.match(searchParams.get("panel") ?? "", /24326-1$/);
-          assert.match(
-            (await page.textContent("main h1")) ?? "",
-            /^Your results in/,
-          );
-        },
-      );
+      await t.test("opens the electrolytes panel at its address", async () => {
+        const { pathname, searchParams } = new URL(page.url());
+        assert.equal(pathname, "/try/pods/priya-natarajan/panel");
+        assert.match(searchParams.get("panel") ?? "", /24326-1$/);
+        assert.match(
+          (await page.textContent("main h1")) ?? "",
+          /^Your results in/,
+        );
+      });
       const panel = ((await page.locator("main").innerText()) ?? "").replace(
         /\s+/g,
         " ",
@@ -1830,11 +1661,8 @@ describe("Naming records by the reference tables · try/tables/", () => {
           );
         },
       );
-      await page.goto(`${served.url}${AT.pod("priya-natarajan")}`);
+      await page.goto(`${served.url}${AT.classes("priya-natarajan")}`);
       await settled(page);
-      await inPlace(page, () =>
-        page.click(".tiles .tile-box:has(.kind:text-is('Medications')) a.by"),
-      );
       await page.waitForFunction(
         () =>
           document.querySelector("main h1")?.textContent ===
@@ -1843,12 +1671,9 @@ describe("Naming records by the reference tables · try/tables/", () => {
         { timeout: 120_000 },
       );
       await page.waitForSelector("main .card h2", { timeout: 120_000 });
-      await t.test(
-        "opens Medicines by class from the Medications tile, without loading a page",
-        async () => {
-          assert.equal(await page.textContent("main h1"), "Medicines by class");
-        },
-      );
+      await t.test("opens Medicines by class at its address", async () => {
+        assert.equal(await page.textContent("main h1"), "Medicines by class");
+      });
       const body = ((await page.locator("main").innerText()) ?? "").replace(
         /\s+/g,
         " ",
@@ -1877,6 +1702,41 @@ describe("Naming records by the reference tables · try/tables/", () => {
           "lisinopril is given the class FDA gives lisinopril anhydrous",
         );
       });
+    } finally {
+      await context.close();
+    }
+  });
+
+  // legacy: no store screen names a result by its code's table yet (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with Priya Natarajan's sample pod, her results named by LOINC", async (t) => {
+    const context = await browser.newContext();
+    try {
+      const page = watched(await context.newPage());
+      await page.goto(
+        `${served.url}${AT.pod("priya-natarajan")}#see-lab-results`,
+      );
+      await settled(page);
+      await page.waitForSelector('body[data-tables="ready"]', {
+        timeout: 120_000,
+      });
+      const tests = (
+        await page
+          .locator("#see-lab-results tbody td:first-child")
+          .allInnerTexts()
+      ).map((text) => text.trim());
+      await t.test(
+        "names her potassium result by LOINC, not by the record's own name",
+        async () => {
+          assert.ok(
+            tests.includes("Potassium [Moles/volume] in Serum or Plasma"),
+            `no potassium result is named by LOINC among ${tests.join("; ")}`,
+          );
+          assert.ok(
+            !tests.includes("Potassium"),
+            "a result keeps the record's own name",
+          );
+        },
+      );
     } finally {
       await context.close();
     }

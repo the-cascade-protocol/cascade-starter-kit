@@ -108,7 +108,6 @@ const TILES = {
   Immunizations: "pod/My immunizations",
   Procedures: "pod/My procedures",
 };
-const JUDGMENTS = "pod/How many judgments count";
 const IMPORTS = "pod/What each import brought in";
 const C_CDA = "kestrel-harbor-health-summary.xml";
 const MINUTES = 60 * 1000;
@@ -196,25 +195,66 @@ function run(
 
 const npm = (...args: string[]) => run(execPath, [NPM, ...args]);
 
-/** The question's rows as the made app's runtime answers them of the pod, from its folder. */
-async function asked(question, pod) {
+/** What the made app's runtime's store gives of the pod, from its folder: `call` over the pod's store, given `input`. */
+async function stored(call, pod, input = {}) {
   const script = `
 import { openPod } from "cascade-runtime";
 const pod = await openPod(${JSON.stringify(join(app, "pods", pod))});
 try {
-  for (const row of await pod.ask(${JSON.stringify(question)})) console.log(JSON.stringify(row));
+  console.log(JSON.stringify(await pod.store.${call}(${JSON.stringify(input)})));
 } finally {
   await pod.close();
 }
 `;
-  const file = join(app, "asked.mjs");
+  const file = join(app, "stored.mjs");
   await writeFile(file, script);
   const { code, out } = await run(execPath, [file]);
-  assert.equal(code, 0, `asking "${question}" of ${pod} failed`);
-  return out
-    .split(/\r?\n/)
-    .filter((line) => line !== "")
-    .map((line) => JSON.parse(line));
+  assert.equal(code, 0, `reading ${call} of ${pod} failed`);
+  return JSON.parse(out.trim().split(/\r?\n/).at(-1));
+}
+
+/** Every page of a paged store call's items. */
+async function storedAll(call, pod, input = {}) {
+  const items = [];
+  let cursor;
+  do {
+    const page = await stored(call, pod, {
+      ...input,
+      limit: 500,
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    items.push(...(page.items ?? page.entries));
+    cursor = page.next;
+  } while (cursor !== undefined);
+  return items;
+}
+
+/** The kind and status of the entries each list the check reads, by the question its tile was once named by. */
+const LISTS = {
+  "pod/My active allergies": { kind: "allergy", status: "active" },
+  "pod/My active medications": { kind: "medication", status: "active" },
+  "pod/My active conditions": { kind: "condition", status: "active" },
+  "pod/My lab results": { kind: "lab-result" },
+  "pod/My immunizations": { kind: "immunization" },
+  "pod/My procedures": { kind: "procedure" },
+  "pod/My genetic variants": { kind: "variant" },
+};
+
+/**
+ * The rows the check reads of a pod, from the store: a list's entries (each with its name as `allergenName` too, which
+ * the allergy checks compare by), the pod's imports, or what waits on review. A question the store has no read for is
+ * refused, so a check that asks one fails.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function asked(question, pod): Promise<any[]> {
+  if (question in LISTS)
+    return (await storedAll("entries", pod, LISTS[question])).map((row) => ({
+      ...row,
+      allergenName: row.name,
+    }));
+  if (question === IMPORTS) return storedAll("imports", pod);
+  if (question === REVIEW) return stored("review", pod);
+  throw new Error(`the store has no read for "${question}"`);
 }
 
 /** The pods' folders, without `.answers`, which keeps their answers. */
@@ -633,7 +673,7 @@ const files = pullFiles(await pull(connection, DEMO_PLAN), "expected");
 const look = await pod.look(files);
 const importClaimingEveryProfile = ${importClaimingEveryProfile};
 await importClaimingEveryProfile(pod, files);
-const allergens = (await pod.ask(${JSON.stringify(ALLERGIES)})).map(({ allergenName }) => allergenName).sort();
+const allergens = pod.store.entries({ kind: "allergy", status: "active", limit: 500 }).entries.map(({ name }) => name).sort();
 await pod.close();
 const south = await loadHospital("cascade-south");
 const named = (data, person) =>
@@ -780,7 +820,7 @@ await setUp("the command makes the app", async () => {
     `\nthe loads took ${loads.map(([, pod, seconds]) => `${pod} ${seconds} s`).join(", ")}\n`,
   );
   fresh = {
-    judgments: await asked(JUDGMENTS, "alex-rivera"),
+    counts: await stored("counts", "alex-rivera"),
     imports: (await asked(IMPORTS, "alex-rivera")).length,
   };
   const fixtures = await import(
@@ -2809,8 +2849,8 @@ if (refused !== undefined) throw new Error(refused);
     assert.deepEqual(await podsOf(), [...KITS].sort());
     assert.equal((await asked(IMPORTS, "alex-rivera")).length, fresh.imports);
     assert.deepEqual(
-      multiset(await asked(JUDGMENTS, "alex-rivera")),
-      multiset(fresh.judgments),
+      multiset(await stored("counts", "alex-rivera")),
+      multiset(fresh.counts),
     );
   });
 }
