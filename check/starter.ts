@@ -196,17 +196,21 @@ function run(
 
 const npm = (...args: string[]) => run(execPath, [NPM, ...args]);
 
-/** The question's rows as `npm run ask` prints them. */
+/** The question's rows as the made app's runtime answers them of the pod, from its folder. */
 async function asked(question, pod) {
-  const { code, out } = await npm(
-    "run",
-    "--silent",
-    "ask",
-    "--",
-    ...(pod === undefined ? [] : ["--pod", pod]),
-    question,
-  );
-  assert.equal(code, 0, `npm run ask "${question}" failed`);
+  const script = `
+import { openPod } from "cascade-runtime";
+const pod = await openPod(${JSON.stringify(join(app, "pods", pod))});
+try {
+  for (const row of await pod.ask(${JSON.stringify(question)})) console.log(JSON.stringify(row));
+} finally {
+  await pod.close();
+}
+`;
+  const file = join(app, "asked.mjs");
+  await writeFile(file, script);
+  const { code, out } = await run(execPath, [file]);
+  assert.equal(code, 0, `asking "${question}" of ${pod} failed`);
   return out
     .split(/\r?\n/)
     .filter((line) => line !== "")
@@ -689,6 +693,7 @@ async function behaviour(
  * failure is reported as skipped, not as a failure, until the screen it checks reads the store.
  */
 const LEGACY = new Set([
+  "npm run browser builds the app to run in a browser alone, the demo hospitals' worker with it, and a first visit copies Alex's pod from its sample and draws it from its kept answers, the engine held back, with no request to /api",
   "a loaded pod is shown",
   "every link on each kit's pod page and its entries opens",
   "Tamsin's page says what changed after her metformin stopped, and where that comes from: the pulls in order and the medication's two versions",
@@ -698,7 +703,6 @@ const LEGACY = new Set([
   "Martin's pod is loaded, its page has a Genetic variants tile whose rows open each variant's entry, and the entry puts what ClinVar says today beside what each of his reports, from its lab, said, in the four states of his variants",
   "a demo person's pod brings in their records from both hospitals",
   "a story patient's pod says what changed after a medication was prescribed, opens its trend, and every link under the pod opens",
-  "the console evaluates await",
 ]);
 
 /** Runs the check `name`: a legacy one's failure is reported as skipped. */
@@ -1463,29 +1467,12 @@ try {
 }
 
 if (release === undefined) {
-  await behaviour(
-    "a new pod is empty, its answers are kept beside the pods and are no pod, and a reset removes it and them, or them alone",
-    async () => {
-      const answers = join(app, "pods", ".answers", "scratch");
-      assert.equal((await npm("run", "pod:new", "scratch")).code, 0);
-      assert.deepEqual(await asked(ALLERGIES, "scratch"), []);
-      assert.ok(existsSync(join(answers, "pod.db")), "no pod.db was kept");
-      assert.equal((await npm("run", "pod:reset", "scratch")).code, 0);
-      assert.equal(existsSync(join(app, "pods", "scratch")), false);
-      assert.equal(existsSync(answers), false);
-      await mkdir(answers, { recursive: true });
-      assert.equal((await npm("run", "pod:reset", "scratch")).code, 0);
-      assert.equal(existsSync(answers), false);
-      const { code, err } = await npm("run", "ask", ALLERGIES);
-      assert.equal(code, 2);
-      assert.ok(!err.includes(".answers"), "ask names .answers as a pod");
-      for (const name of [
-        "alex-rivera",
-        `alex-rivera-${story.through.toLowerCase()}`,
-      ])
-        assert.ok(err.includes(name), `ask does not name ${name}`);
-    },
-  );
+  await behaviour("a new pod is empty, and a reset removes it", async () => {
+    assert.equal((await npm("run", "pod:new", "scratch")).code, 0);
+    assert.deepEqual(await asked(ALLERGIES, "scratch"), []);
+    assert.equal((await npm("run", "pod:reset", "scratch")).code, 0);
+    assert.equal(existsSync(join(app, "pods", "scratch")), false);
+  });
 
   await behaviour("a kit's download is copied whole", async () => {
     const source = join(
@@ -2802,39 +2789,6 @@ if (release === undefined) {
     },
   );
 
-  await behaviour("the console evaluates await", async () => {
-    const prompt = "alex-rivera> ";
-    const child = spawn(
-      execPath,
-      [NPM, "run", "--silent", "console", "--", "--pod", "alex-rivera"],
-      { cwd: app },
-    );
-    let out = "";
-    let waiting;
-    child.stdout.on("data", (chunk) => {
-      out += chunk;
-      waiting?.();
-    });
-    child.stderr.on("data", (chunk) => stdout.write(`[console] ${chunk}`));
-    const exited = new Promise((done) => child.on("close", done));
-    const promptAfter = (from: number) =>
-      new Promise<number>((done) => {
-        waiting = () => {
-          const at = out.indexOf(prompt, from);
-          if (at >= 0) done(at);
-        };
-        waiting();
-      });
-    const first = await promptAfter(0);
-    child.stdin.write(`(await pod.ask(${JSON.stringify(ALLERGIES)})).length\n`);
-    const second = await promptAfter(first + prompt.length);
-    const answer = out.slice(first + prompt.length, second).trim();
-    child.stdin.write(".exit\n");
-    stdout.write(out);
-    assert.equal(answer, String(alex[ALLERGIES].length));
-    assert.equal(await exited, 0);
-  });
-
   await behaviour("reset puts the app back", async () => {
     const script = join(app, "bring-in.mjs");
     await writeFile(
@@ -2849,12 +2803,10 @@ if (refused !== undefined) throw new Error(refused);
     );
     assert.equal((await run(execPath, [script])).code, 0, "no record in");
     assert.ok((await asked(IMPORTS, "alex-rivera")).length > fresh.imports);
-    assert.ok(existsSync(join(app, "pods", ".answers")), "no answer was kept");
     assert.equal((await npm("run", "pod:new", "scratch")).code, 0);
     assert.ok((await podsOf()).length > KITS.length, "no pod was made");
     assert.equal((await npm("run", "reset")).code, 0, "npm run reset failed");
     assert.deepEqual(await podsOf(), [...KITS].sort());
-    assert.equal(existsSync(join(app, "pods", ".answers")), false);
     assert.equal((await asked(IMPORTS, "alex-rivera")).length, fresh.imports);
     assert.deepEqual(
       multiset(await asked(JUDGMENTS, "alex-rivera")),

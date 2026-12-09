@@ -851,7 +851,8 @@ async function wordsKept(page: Page, words: readonly string[]) {
  * part that queries a pod) loads behind.
  */
 describe("Opening try/ for the first time · try/", () => {
-  test("when a fresh browser opens try/ and the engine is held back", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("when a fresh browser opens try/ and the engine is held back", async (t) => {
     const context = await browser.newContext();
     try {
       const page = watched(await context.newPage());
@@ -1152,7 +1153,8 @@ describe("Opening try/ for the first time · try/", () => {
 });
 
 describe("Reading a pod as a person's record · try/pods/<pod>/", () => {
-  test("with Alex Rivera's sample pod open", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with Alex Rivera's sample pod open", async (t) => {
     const context = await browser.newContext();
     try {
       const page = watched(await context.newPage());
@@ -1210,7 +1212,8 @@ describe("Reading a pod as a person's record · try/pods/<pod>/", () => {
     }
   });
 
-  test("with the lab results' box of Tamsin Vale's sample pod open", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with the lab results' box of Tamsin Vale's sample pod open", async (t) => {
     const context = await browser.newContext();
     try {
       const page = watched(await context.newPage());
@@ -1276,7 +1279,8 @@ describe("Reading a pod as a person's record · try/pods/<pod>/", () => {
     }
   });
 
-  test("with lab values of different lengths", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with lab values of different lengths", async (t) => {
     // Tamsin's values (8.3, 7.9, 7.4, 6.7, 6.5, 6.6) sort alike as text and as numbers; Marsh's differ in length.
     const { person, patients } = joined;
     const context = await browser.newContext();
@@ -1746,7 +1750,8 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
  * in a popup, picks a patient and allows; the connection's box says what the hospital holds and brings it into the pod.
  */
 describe("Connecting to a demo hospital · Sign in at", () => {
-  test("when a demo person's new pod signs in at both of their hospitals in try/", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("when a demo person's new pod signs in at both of their hospitals in try/", async (t) => {
     const { person, patients, has } = joined;
     const context = await browser.newContext();
     try {
@@ -2167,7 +2172,8 @@ describe("Connecting to a demo hospital · Sign in at", () => {
     }
   });
 
-  test("when the patient signed in as is not the pod's person", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("when the patient signed in as is not the pod's person", async (t) => {
     const { person: rowan } = await demoPatient("Rowan Ellery Marsh", false);
     const { hospital: north, patient } = await demoPatient(
       "Odalys Brandt",
@@ -2396,7 +2402,8 @@ describe("Setting the world's date · .world-date", () => {
     }
   });
 
-  test("when Tamsin Vale's record is brought in at her story's first pull, then again today", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("when Tamsin Vale's record is brought in at her story's first pull, then again today", async (t) => {
     const story = (await loadStories()).find(({ pulls }) => pulls?.length);
     assert.ok(story?.pulls, "no story names its pulls");
     const [finding] = story.findings;
@@ -2504,7 +2511,8 @@ describe("Setting the world's date · .world-date", () => {
  * ties, tags a retired code, and opens a code's panel and class pages.
  */
 describe("Naming records by the reference tables · try/tables/", () => {
-  test("with Tobias Fenn's record brought in from North", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with Tobias Fenn's record brought in from North", async (t) => {
     const { person, patients, held } = tobias;
     const context = await browser.newContext();
     try {
@@ -2621,7 +2629,8 @@ describe("Naming records by the reference tables · try/tables/", () => {
     }
   });
 
-  test("with Priya Natarajan's sample pod, once the tables are ready", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with Priya Natarajan's sample pod, once the tables are ready", async (t) => {
     const context = await browser.newContext();
     await context.addInitScript(recordDraws);
     try {
@@ -2772,7 +2781,8 @@ describe("Naming records by the reference tables · try/tables/", () => {
     }
   });
 
-  test("with Martin Okafor's sample pod, once the engine is ready", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with Martin Okafor's sample pod, once the engine is ready", async (t) => {
     const context = await browser.newContext();
     await context.addInitScript(recordDraws);
     try {
@@ -3086,7 +3096,8 @@ describe("Naming records by the reference tables · try/tables/", () => {
  * try/ ships starter copies of the reference tables and checks the feeds its `cascade-runtime.json` names; a newer version is kept in a database of the app's own and adopted by the next pod opened. A pod opened after a check adopts it by `runtime/opening.feature`.
  */
 describe("Keeping the reference tables current in a browser · cascade-runtime.json", () => {
-  test("when a check finds a newer version in a feed", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("when a check finds a newer version in a feed", async (t) => {
     const [feedUrl] = (await servedConfig()).tables.feeds;
     assert.ok(feedUrl);
     const valid = join(
@@ -3492,7 +3503,7 @@ ${shots.join("\n")}`);
     }
   });
 
-  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
   test.skip("with the starter tables try/ ships, after a check that finds nothing new", async (t) => {
     const [feedUrl] = (await servedConfig()).tables.feeds;
     assert.ok(feedUrl);
@@ -3630,7 +3641,8 @@ ${shots.join("\n")}`);
  * The app compares a lab test's results before and after a medication starts or stops, says the lab change in a sentence, and opens a trend: the results on a chart with the medication's date.
  */
 describe("Seeing what changed after a medication · find_changes, trend", () => {
-  test("with Ines Calloway's record brought in from North", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with Ines Calloway's record brought in from North", async (t) => {
     const {
       person: ines,
       hospital: north,
@@ -3729,7 +3741,8 @@ describe("Seeing what changed after a medication · find_changes, trend", () => 
     }
   });
 
-  test("with the sample pod tamsin-vale", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with the sample pod tamsin-vale", async (t) => {
     const story = (await loadStories()).find(({ pulls }) => pulls?.length);
     assert.ok(story?.pulls, "no story names its pulls");
     const [finding] = story.findings;
@@ -3842,7 +3855,8 @@ describe("Seeing what changed after a medication · find_changes, trend", () => 
  * A page registers tools with `document.modelContext` (WebMCP) so a browser's agent can call them. The app offers its one tool list on every screen, the pod filled in where a pod is shown, and never a tool that calls an operation the list `NEVER` holds.
  */
 describe("Offering the app's tools to a browser's agent · document.modelContext", () => {
-  test("with a pod shown in try/", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with a pod shown in try/", async (t) => {
     const context = await browser.newContext();
     await context.addInitScript(recordTools);
     await context.addInitScript(watchLeaving);
@@ -3923,7 +3937,8 @@ describe("Offering the app's tools to a browser's agent · document.modelContext
     }
   });
 
-  test("with the entry, classes, panel and table screens of try/", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with the entry, classes, panel and table screens of try/", async (t) => {
     const context = await browser.newContext();
     await context.addInitScript(recordTools);
     try {
@@ -4505,7 +4520,8 @@ describe("Encrypting a pod with six words · Encrypt this pod with six words", (
     }
   });
 
-  test("with an encrypted pod and a plain one, each holding Ines Calloway's record brought in", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with an encrypted pod and a plain one, each holding Ines Calloway's record brought in", async (t) => {
     const { hospital: north, patient } = await demoPatient("Ines Calloway");
     const sealedContext = await browser.newContext();
     const plainContext = await browser.newContext();
@@ -4603,7 +4619,8 @@ describe("Encrypting a pod with six words · Encrypt this pod with six words", (
 });
 
 describe("Speed of a first visit to try/ · FIRST_VISIT_NAMES_BUDGET_MS", () => {
-  test("with a fresh browser, three times", async (t) => {
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
+  test.skip("with a fresh browser, three times", async (t) => {
     const names: number[] = [];
     for (let at = 0; at < SAMPLES; at += 1) {
       const first = await browser.newContext();

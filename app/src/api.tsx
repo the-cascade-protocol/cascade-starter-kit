@@ -1,16 +1,11 @@
 // What the screens read and write through: PodApi, over HTTP on the Node target and in the page in the browser one,
 // and what only the host knows. A screen never knows which host it runs on.
-import type { CompactAnswer } from "cascade-runtime/tools";
 import { createContext, useContext, type ComponentType } from "react";
 import {
-  type AnsweredRow,
-  type Answers,
   type Checked,
   type Failure,
-  type Finding,
   type Person,
   type Series,
-  type Waiting,
 } from "cascade-runtime/app";
 import type { TableRead } from "./tables.tsx";
 
@@ -18,22 +13,6 @@ import type { TableRead } from "./tables.tsx";
 export interface PodListed {
   readonly name: string;
   readonly title: string;
-}
-
-/**
- * A pod's answers by question, the changes in them and the table versions it names that the app does not hold, those
- * undefined while not known, as for a copied pod drawn before the engine loads.
- */
-export interface Answered {
-  readonly answers: Answers;
-  readonly changes: readonly Finding[];
-  readonly unheld?: readonly string[];
-  /** The patient profiles no one has said whether they are the subject's. */
-  readonly waiting?: readonly Waiting[];
-  /** Until the pod's open has settled, which may take something in: these are its answers as it was opened. */
-  readonly adopting?: true;
-  /** Given `wait`: the open took something in, so these answers are not the pod's as it was opened. */
-  readonly adopted?: true;
 }
 
 /** What the tables say of a pod's codes and variants, as PodApi sends it: each `Map` as its pairs. */
@@ -49,9 +28,6 @@ export interface PodApi extends WritesApi, HospitalsApi {
     encrypted: boolean;
     locked?: string;
   }>;
-  /** With `wait`, once the pod has taken in the app's newer tables. */
-  answers(input: { pod: string; wait?: boolean }): Promise<Answered>;
-  said(input: { pod: string; entry?: string }): Promise<SaidSent>;
   trend(input: {
     pod: string;
     test?: string;
@@ -64,17 +40,6 @@ export interface PodApi extends WritesApi, HospitalsApi {
     person: string;
     encrypt?: boolean;
   }): Promise<{ pod: string; waiting?: boolean }>;
-  ask(input: {
-    pod: string;
-    question?: string;
-    limit?: number;
-    offset?: number;
-    format?: "rows" | "compact";
-    entries?: string[];
-  }): Promise<
-    | { question: string; total: number; offset?: number; rows: AnsweredRow[] }
-    | CompactAnswer
-  >;
   setWorldDate(input: { date: string }): Promise<{ asOf?: string }>;
   /** The store's calls (#1124), read as `KindCount`, `EntryListed` and `EntryShown` say. */
   counts(input: { pod: string }): Promise<unknown>;
@@ -269,7 +234,7 @@ export interface Host {
   openSignIn?(): () => void;
   /** What this host says of a failed sign-in where its cause differs from the app's: a sentence by failure kind. */
   readonly failures?: Readonly<Record<string, Failure>>;
-  /** Whether the host keeps a store beside each pod, which the lists of entries read (#1124): the Node target's. */
+  /** Whether the host keeps a store beside each pod, which the pod's page and the lists of entries read (#1124). */
   readonly store?: boolean;
   /** The chat with a model, on a host that has one: the Node target's. */
   readonly chat?: HostChat;

@@ -322,6 +322,9 @@ const podNames = async (): Promise<string[]> =>
   ).pods.map(({ name }) => name);
 
 /** Opens the pod's page, finds Cascade North, signs in as Ines Calloway and waits for the connection's box. */
+/** How long a sign-in is given to reach Bring it in: a pod's first takes the reference tables into its store. */
+const SIGNED_IN_MS = 120_000;
+
 async function signedInAsInes(page: Page, origin: string, pod: string) {
   await page.goto(`${origin}/pods/${pod}/`);
   await page.getByRole("link", { name: "Find a hospital" }).click();
@@ -333,7 +336,10 @@ async function signedInAsInes(page: Page, origin: string, pod: string) {
   await page.getByLabel("Calloway, Ines").check();
   await page.getByRole("button", { name: "Allow" }).click();
   const box = page.locator("#connection");
-  await box.getByRole("button", { name: /^Bring / }).waitFor();
+  // A pod's first sign-in takes the reference tables into its store first, which can take a minute on CI.
+  await box
+    .getByRole("button", { name: /^Bring / })
+    .waitFor({ timeout: SIGNED_IN_MS });
   return box;
 }
 
@@ -1146,14 +1152,9 @@ describe("Offering the app's tools to a browser's agent · document.modelContext
         assert.ok("result" in pods, JSON.stringify(pods));
         assert.ok((pods.result as string[]).includes("ines-calloway"));
       });
-      await t.test("runs `ask` over the server", async () => {
-        const rows = await called(
-          page,
-          "ask",
-          { question: "pod/My lab results" },
-          false,
-        );
-        assert.ok("result" in rows, JSON.stringify(rows));
+      await t.test("runs the store's `counts` over the server", async () => {
+        const counted = await called(page, "counts", {}, false);
+        assert.ok("result" in counted, JSON.stringify(counted));
       });
     } finally {
       await context.close();
@@ -1162,8 +1163,7 @@ describe("Offering the app's tools to a browser's agent · document.modelContext
 });
 
 describe("Connecting to a demo hospital · Sign in at", () => {
-  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
-  test.skip("with the app served by Node, when a person allows the sign-in", async (t) => {
+  test("with the app served by Node, when a person allows the sign-in", async (t) => {
     const made = await post(bare.origin, "/api/makePod", {
       person: "Ines Calloway",
     });
@@ -1188,7 +1188,7 @@ describe("Connecting to a demo hospital · Sign in at", () => {
     await signIn.click();
     await allow.click();
     const bring = page.getByRole("button", { name: /^Bring it into / });
-    await bring.waitFor({ timeout: 30_000 });
+    await bring.waitFor({ timeout: SIGNED_IN_MS });
     await t.test(
       "moves on by itself to Bring it in, on the app's own address",
       async () => {
@@ -1212,8 +1212,7 @@ describe("Connecting to a demo hospital · Sign in at", () => {
     await page.close();
   });
 
-  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
-  test.skip("with a pod made without a name, when a record is brought into it", async (t) => {
+  test("with a pod made without a name, when a record is brought into it", async (t) => {
     // An app of its own: a pod titled "Ines Calloway" in the shared one (made above) would share the title.
     let own = await startStarter({});
     try {
@@ -1300,8 +1299,7 @@ describe("Connecting to a demo hospital · Sign in at", () => {
     }
   });
 
-  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
-  test.skip("with an encrypted pod made with a name, when another person's record is brought into it", async (t) => {
+  test("with an encrypted pod made with a name, when another person's record is brought into it", async (t) => {
     const pod = await encryptedPod("Cy Sealed", bare);
     const page = await newPage();
     const box = await signedInAsInes(page, bare.origin, pod);
@@ -1675,7 +1673,7 @@ describe("Encrypting a pod with six words · Encrypt this pod with six words", (
     }
   });
 
-  // legacy: replaced by the-cascade-protocol/cascade-runtime-js#1124
+  // legacy: the screen it reads is replaced by the store (the-cascade-protocol/cascade-runtime-js#1124)
   test.skip("with an encrypted pod and a plain one, each holding Ines Calloway's record brought in", async (t) => {
     let own = await startStarter({});
     try {

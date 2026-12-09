@@ -93,6 +93,8 @@ const samples = (document.body.dataset.samples ?? "")
 
 const browser = browserHost({
   samples: { names: samples, at: new URL("../", BASE) },
+  // Each pod keeps a store beside it, in IndexedDB, which the pod's page and its lists read (#1124).
+  store: true,
   busy: pageBusy,
   world: {
     get: () => worldDate(WORKER).catch(() => undefined),
@@ -202,6 +204,7 @@ const READS = TOOLS.filter(
 
 export const host: Host = {
   api,
+  store: true,
   reads: {
     list: async () =>
       READS.map(({ name, description, inputSchema, ofPod }) => ({

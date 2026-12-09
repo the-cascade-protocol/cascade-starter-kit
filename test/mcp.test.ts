@@ -7,6 +7,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { loadHospital, loadStories } from "@the-cascade-protocol/sandbox/node";
 import { openPod, type Pod, pullFiles, Refusal } from "cascade-runtime";
+import { keptStore } from "cascade-runtime/store";
 import { importClaimingEveryProfile } from "./claiming.js";
 import { appPodApi } from "./fixtures.js";
 import { pulled } from "./hospitals.js";
@@ -14,14 +15,13 @@ import { removed } from "./settled.js";
 
 type Api = { close(): Promise<void> };
 
-const { podServer, QUESTIONS, WARNING } = (await import(
+const { podServer, WARNING } = (await import(
   new URL("../../build/app/mcp-server.ts", import.meta.url).href
 )) as {
   podServer: (
     api: Api,
     options?: { viewOf(pod: string, trend: object): string },
   ) => { build(): { connect(transport: unknown): Promise<void> } };
-  QUESTIONS: string[];
   WARNING: string;
 };
 const { nodeHost } = (await import("cascade-runtime/app")) as unknown as {
@@ -83,12 +83,18 @@ const RUNS: Record<string, [Input, string[], string]> = {
   finding_rows: [{ pod: POD, key: "k" }, ["tool"], "free"],
   lab_series: [{ pod: POD, test: "t" }, ["tool"], "free"],
   timeline: [{ pod: POD }, ["tool"], "free"],
-  worth_a_look: [{ pod: POD }, ["tool"], "free"],
-  ask: [{ pod: POD, question: QUESTIONS[0] }, ["ask"], "free"],
+  list_entries: [{ pod: POD }, ["entries"], "free"],
+  get_entry: [{ pod: POD, entry: "e" }, ["entry"], "free"],
+  get_record: [{ pod: POD, record: "r" }, ["record"], "free"],
+  counts: [{ pod: POD }, ["counts"], "free"],
+  review: [{ pod: POD }, ["review"], "free"],
+  list_imports: [{ pod: POD }, ["imports"], "free"],
+  get_import: [{ pod: POD, import: "i" }, ["import"], "free"],
+  subject: [{ pod: POD }, ["subject"], "free"],
   reference_table_checks: [{ pod: POD }, ["tables"], "free"],
   open_pod: [{ pod: POD }, ["pod"], "free"],
   open_trend: [{ pod: POD, test: "t", medication: "m" }, ["trend"], "free"],
-  open_entry: [{ pod: POD, entry: "e" }, ["ask"], "free"],
+  open_entry: [{ pod: POD, entry: "e" }, ["entry"], "free"],
   open_classes: [{ pod: POD }, ["pod"], "free"],
   open_panel: [{ pod: POD, panel: "24326-1" }, ["pod"], "free"],
   open_table: [{ table: "t" }, ["table"], "free"],
@@ -101,7 +107,6 @@ const RUNS: Record<string, [Input, string[], string]> = {
 const ANSWERS: Record<string, unknown> = {
   pods: { pods: [{ name: POD }] },
   tool: { value: [], found: [] },
-  ask: { rows: [{ entry: "e" }] },
   tables: undefined,
   trend: {
     series: { test: { notation: "t" } },
@@ -173,11 +178,11 @@ describe("Tools a model may call, by consent tier · TOOLS, NEVER", () => {
   });
 
   describe("`open_entry`", () => {
-    it("throws Refusal for an entry the pod lacks, saying that `ask`'s rows give each entry's ID", async () => {
+    it("throws Refusal for an entry the pod lacks, saying that list_entries gives each entry's IRI", async () => {
       const opening = TOOLS.find(({ name }) => name === "open_entry")!;
       await assert.rejects(
         opening.run(
-          { ask: async () => ANSWERS.ask },
+          { entry: async () => null },
           { pod: POD, entry: "x" },
           {
             open: async () => {},
@@ -186,7 +191,7 @@ describe("Tools a model may call, by consent tier · TOOLS, NEVER", () => {
         ),
         (error) =>
           error instanceof Refusal &&
-          /holds no entry x; ask's rows give each entry's ID in their entry column/.test(
+          /holds no entry x; list_entries gives each entry's IRI as its id/.test(
             error.message,
           ),
       );
@@ -209,7 +214,7 @@ describe("Serving the pods to an MCP client · npm run mcp, podServer()", () => 
       ({ patient }) => patient === STATIN,
     )!;
     const { pull } = await pulled(north, story.patient);
-    const statin = await openPod();
+    const statin = await openPod(undefined, { store: keptStore });
     const imported = await importClaimingEveryProfile(
       statin,
       pullFiles(pull, "north"),
@@ -266,21 +271,8 @@ describe("Serving the pods to an MCP client · npm run mcp, podServer()", () => 
         );
     });
 
-    it("offers `ask` the named questions (`QUESTIONS`) and no query of the client's own", () => {
-      const ask = tools.find(({ name }) => name === "ask")!;
-      assert.deepEqual(
-        (ask.inputSchema.properties as Record<string, { enum?: string[] }>)
-          .question!.enum,
-        QUESTIONS,
-      );
-    });
-
-    it("warns in its instructions that a hosted client sends the answers to its provider, and names `worth_a_look` as a first call", () => {
+    it("warns in its instructions that a hosted client sends the answers to its provider", () => {
       assert.ok(client.getInstructions()?.includes(WARNING));
-      assert.match(
-        client.getInstructions() ?? "",
-        /worth_a_look is a good first call/,
-      );
     });
 
     it("returns the pods' names from `list_pods`", async () => {
@@ -309,16 +301,10 @@ describe("Serving the pods to an MCP client · npm run mcp, podServer()", () => 
   describe("given input a tool's schema refuses", () => {
     const REFUSED: [string, string, Record<string, unknown>, RegExp][] = [
       [
-        "returns a tool error for an `ask` question that is a named question the list leaves out",
-        "ask",
-        { pod: STATIN, question: "pod/Which files are out of place" },
-        /data\/question must be equal to one of the allowed values/,
-      ],
-      [
-        "returns a tool error for an `ask` question that is SPARQL",
-        "ask",
-        { pod: STATIN, question: "SELECT * WHERE { ?s ?p ?o }" },
-        /data\/question must be equal to one of the allowed values/,
+        "returns a tool error for `get_entry` with no `entry`",
+        "get_entry",
+        { pod: STATIN },
+        /required property 'entry'/,
       ],
       [
         "returns a tool error for `find_changes` with no `pod`",
@@ -396,10 +382,7 @@ describe("Serving the pods to an MCP client · npm run mcp, podServer()", () => 
     });
 
     it("returns a one-line tool error saying this server does not open it, without its words", async () => {
-      const asked = await call(sealed, "ask", {
-        pod: "sealed",
-        question: QUESTIONS[0],
-      });
+      const asked = await call(sealed, "list_entries", { pod: "sealed" });
       assert.equal(asked.error, true);
       assert.match(asked.text, /^sealed is encrypted: open it in the app/);
       assert.equal(asked.text.includes(words), false);
