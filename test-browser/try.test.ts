@@ -71,6 +71,19 @@ const AT = {
   worker: /\/try\/demo-hospital-worker\.js$/,
 };
 
+/** The electrolytes panel by its full LOINC code, as the page's panel links and `open_panel` take it. */
+const ELECTROLYTES = "http://loinc.org/rdf/24326-1";
+const { addresses } = (await import(
+  new URL("../../app/addresses.ts", import.meta.url).href
+)) as {
+  addresses(base: string): { panel(pod: string, panel: string): string };
+};
+/** Where `open_panel` with the electrolytes panel moves the app on Priya Natarajan's pod. */
+const PRIYAS_ELECTROLYTES = addresses("/try/").panel(
+  "priya-natarajan",
+  ELECTROLYTES,
+);
+
 interface Followed {
   readonly repository: string;
 }
@@ -2506,8 +2519,8 @@ describe("Offering the app's tools to a browser's agent · document.modelContext
       );
       await opens(
         "open_panel",
-        { panel: "24326-1" },
-        "/try/pods/priya-natarajan/panel?panel=24326-1",
+        { panel: ELECTROLYTES },
+        PRIYAS_ELECTROLYTES,
         false,
       );
       const panelHeading = (await page.textContent("main h1")) ?? "";
@@ -2583,7 +2596,7 @@ describe("Offering the app's tools to a browser's agent · document.modelContext
       await page.goto(`${served.url}${AT.pod("priya-natarajan")}`);
       await settled(page);
       await inputOf(page, "open_panel", false);
-      const [first, second] = await page.evaluate(async () => {
+      const [first, second] = await page.evaluate(async (panel) => {
         const run = (name: string, input: object) => {
           const { tool } = (
             globalThis as unknown as {
@@ -2600,16 +2613,13 @@ describe("Offering the app's tools to a browser's agent · document.modelContext
         };
         const first = await run("open_classes", {});
         const at = location.pathname;
-        const second = await run("open_panel", { panel: "24326-1" });
+        const second = await run("open_panel", { panel });
         return [{ first, at }, second] as const;
-      });
+      }, ELECTROLYTES);
       const { pathname, search } = new URL(page.url());
       await t.test("resolves each once its screen is drawn", async () => {
         assert.match(first.at, /\/classes$/);
-        assert.equal(
-          pathname + search,
-          "/try/pods/priya-natarajan/panel?panel=24326-1",
-        );
+        assert.equal(pathname + search, PRIYAS_ELECTROLYTES);
       });
       await t.test("never refuses the second as busy", async () => {
         assert.ok(!("refused" in (second as object)), JSON.stringify(second));
