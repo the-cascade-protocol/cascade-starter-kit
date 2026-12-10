@@ -1026,7 +1026,7 @@ try {
   );
 
   await behaviour(
-    "every link on each kit's pod page and its entries opens, and each reaches an entry",
+    "every link on each kit's pod page and its entries opens, Martin's reports against ClinVar among them, and each reaches an entry",
     async () => {
       const roots = KITS.map((kit) => `/pods/${kit}/`);
       const began = Date.now();
@@ -1035,6 +1035,14 @@ try {
         `followed ${links} links over ${pages.size} pages in ${Date.now() - began} ms\n`,
       );
       assert.equal(dead.length, 0, `dead links:\n${dead.join("\n")}`);
+      const martin = pages.get(
+        new URL("/pods/martin-okafor/", server.address).href,
+      );
+      assert.match(
+        martin.text,
+        /Reports against ClinVar[\s\S]*The report/,
+        "Martin's page lists no report against ClinVar, whose links the crawl follows",
+      );
       for (const root of roots)
         assert.ok(
           [...pages.keys()].some((address) => {

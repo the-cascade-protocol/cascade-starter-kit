@@ -8,11 +8,13 @@ import { linksOf, screens, textOf } from "./render.js";
 const drawn = await screens<{
   storedPod(props: object, held?: object[]): string;
   kindsScreen(value: object, held?: object[]): string;
+  kindsLoader(api: object): (args: object) => Promise<unknown>;
 }>(`
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { HostProvider } from "./api.tsx";
 import { KindsScreen, StoredPod } from "./kinds.tsx";
+export { kindsLoader } from "./kinds.tsx";
 
 const host = { api: {}, about: {}, samples: [] };
 export const storedPod = (props, held = []) =>
@@ -235,10 +237,20 @@ describe("A pod's page from its store · StoredPod", () => {
     for (const said of ["Reports against ClinVar", "NM_1(G):c.1A>T", "differs"])
       assert.ok(text.includes(said), `${said} is not in ${text}`);
     assert.ok(
-      linksOf(markup).some(({ href }) =>
-        href?.includes(encodeURIComponent("urn:cascade:entry:r1")),
+      linksOf(markup).some(
+        ({ text, href }) =>
+          text === "The report" &&
+          href === "/pods/alex-rivera/kinds?entry=urn%3Acascade%3Aentry%3Ar1",
       ),
     );
+  });
+
+  it("names a ClinVar row the tables do not name by its ClinVar id", () => {
+    const text = textOf(
+      drawn.storedPod({ pod: "alex-rivera", stored: { ...stored, said: [] } }),
+    );
+    assert.match(text, /ClinVar 1 differs/);
+    assert.doesNotMatch(text, /identifiers\.org/);
   });
 
   it("says what it could not read", () => {
@@ -354,6 +366,48 @@ describe("An entry's page from its store · KindsScreen", () => {
     );
   });
 
+  it("links back to the person's pod and to the entries of its kind, by the kind's name", () => {
+    const links = linksOf(markup).map(({ text, href }) => [text, href]);
+    assert.ok(
+      links.some(
+        ([text, href]) =>
+          text?.startsWith("Back to ") && href === "/pods/priya-natarajan/",
+      ),
+      JSON.stringify(links),
+    );
+    assert.ok(
+      links.some(
+        ([text, href]) =>
+          text === "Lab results" &&
+          href === "/pods/priya-natarajan/kinds?kind=lab-result",
+      ),
+      JSON.stringify(links),
+    );
+  });
+
+  it("links each LOINC panel its test is in to the pod's results in that panel", () => {
+    const panels = drawn.kindsScreen(
+      {
+        ...value,
+        panels: [
+          { notation: "24326-1", name: "Electrolytes panel" },
+          { notation: "24320-4" },
+        ],
+      },
+      [loinc],
+    );
+    assert.deepEqual(
+      linksOf(panels)
+        .filter(({ href }) => href?.includes("/panel?"))
+        .map(({ text, href }) => [text, href]),
+      [
+        ["Electrolytes panel", "/pods/priya-natarajan/panel?panel=24326-1"],
+        ["24320-4", "/pods/priya-natarajan/panel?panel=24320-4"],
+      ],
+    );
+    assert.doesNotMatch(markup, /In LOINC panels/, "an entry in no panel");
+  });
+
   it("credits the series that named it", () => {
     assert.match(textOf(markup), /This material contains content from LOINC\./);
   });
@@ -404,5 +458,65 @@ describe("A record's page from its store · KindsScreen", () => {
   it("names each judgment's verdict by its plain name, and shows no IRI", () => {
     assert.match(textOf(markup), /same/);
     assert.doesNotMatch(textOf(markup), /urn:|ni:|https?:\/\//);
+  });
+
+  it("is headed by its kind's name", () => {
+    assert.match(markup, /<h1>Allergy record<\/h1>/);
+  });
+});
+
+describe("A kind's entries from its store · KindsScreen", () => {
+  const value = {
+    pod: "alex-rivera",
+    kind: "allergy",
+    entries: [
+      {
+        id: "urn:cascade:entry:1",
+        kind: "allergy",
+        name: "Penicillin",
+        status: "active",
+        criticality: "high",
+        date: null,
+        sources: 1,
+        codes: [],
+      },
+    ],
+    said: [],
+    next: "page-2",
+  };
+  const markup = drawn.kindsScreen(value);
+
+  it("is headed by the kind's name", () => {
+    assert.match(markup, /<h1>Allergies<\/h1>/);
+  });
+
+  it("links the next page when the store has more, whose address reads that page", async () => {
+    const more = linksOf(markup).find(({ text }) => text === "More");
+    assert.equal(
+      more?.href,
+      "/pods/alex-rivera/kinds?kind=allergy&cursor=page-2",
+    );
+    const asked: object[] = [];
+    const api = {
+      entries: (input: object) => {
+        asked.push(input);
+        return Promise.resolve({ items: [] });
+      },
+    };
+    const read = (await drawn.kindsLoader(api)({
+      params: { pod: "alex-rivera" },
+      request: new Request(`http://app${more?.href ?? ""}`),
+    })) as { title: string };
+    assert.deepEqual(asked, [
+      { pod: "alex-rivera", kind: "allergy", cursor: "page-2" },
+    ]);
+    assert.equal(read.title, "Allergies");
+  });
+
+  it("links no next page on the last", () => {
+    const last = { ...value, next: undefined };
+    assert.ok(
+      !linksOf(drawn.kindsScreen(last)).some(({ text }) => text === "More"),
+    );
   });
 });

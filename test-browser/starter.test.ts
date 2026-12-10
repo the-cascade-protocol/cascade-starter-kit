@@ -709,6 +709,51 @@ describe("Chatting with a model about a pod · add-ons/chat", () => {
     await page.close();
   });
 
+  test("when the pod shown holds a stopped medication, and when it holds none", async (t) => {
+    const page = await newPage();
+    // The store as the window reads it: each pod holds a medication, and Ines's has stopped.
+    await page.route("**/api/counts", (route) =>
+      route.fulfill({
+        json: {
+          kinds: [{ kind: "medication", records: 1, current: 1, entries: 1 }],
+        },
+      }),
+    );
+    await page.route("**/api/entries", (route) => {
+      const asked = route.request().postDataJSON() as {
+        pod: string;
+        status?: string;
+      };
+      return route.fulfill({
+        json: {
+          items:
+            asked.pod === "ines-calloway" && asked.status === "stopped"
+              ? [{ id: "urn:x:1", kind: "medication", status: "stopped" }]
+              : [],
+        },
+      });
+    });
+    const chip = (text: string) =>
+      page.locator(".chat-chips button", { hasText: text });
+    await page.goto(`${modelled.origin}/pods/ines-calloway/`);
+    await chip("What are my active medications?").waitFor();
+    await t.test(
+      'offers "Which medications have I stopped?" for the pod with a stopped medication',
+      async () => {
+        assert.equal(
+          await chip("Which medications have I stopped?").count(),
+          1,
+        );
+      },
+    );
+    await page.goto(`${modelled.origin}/pods/ada-lovelace/`);
+    await chip("What are my active medications?").waitFor();
+    await t.test("does not offer it for a pod with none", async () => {
+      assert.equal(await chip("Which medications have I stopped?").count(), 0);
+    });
+    await page.close();
+  });
+
   test("when a person clicks Ask about this on a trend", async (t) => {
     const page = await newPage();
     await answering(page, saying("Here it is."));

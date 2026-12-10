@@ -48,7 +48,9 @@ are not used, and there is no chat.
 
 The pods are on the left, named as their
 people. A pod's page reads as that person's health record from the pod's store:
-how many entries of each kind, each opening a table of them, and what is to review.
+how many entries of each kind, each opening a table of them, and what is to review;
+the lab changes after a medication started or stopped, when it holds both; each variant
+report against ClinVar, when it holds any; and its latest imports, each opening the records it wrote.
 "+ New pod" makes a pod for anyone by name, or for one of the demo hospitals'
 made-up patients in one click. Tick "Encrypt this pod with six words" there and the app
 shows six words, asks for the second and the fifth, and only then makes the pod with
