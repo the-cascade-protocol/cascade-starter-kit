@@ -516,7 +516,6 @@ export function KindsScreen() {
           </p>
         )}
         <h1>{recordTitle(record.kind)}</h1>
-
         <p className={muted}>
           {record.current === null ? "no current version" : "current"} ·{" "}
           {revisions.length === 1
@@ -907,7 +906,6 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
                     </td>
                     <td>{change.medication.name}</td>
                     <td>{`${change.kind} ${change.medication.date} (${change.medication.dateIs})`}</td>
-
                     <td>{change.direction}</td>
                     <td>{round(change.before.mean)}</td>
                     <td>{round(change.after.mean)}</td>

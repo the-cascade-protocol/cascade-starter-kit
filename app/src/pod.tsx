@@ -140,7 +140,6 @@ function useFollowed(
           connection: read.n,
           wait,
         });
-
         if (stop.signal.aborted) return;
         if (next.broughtIn === true) return revalidate();
         flushSync(() => setNow({ of: read, now: next }));
