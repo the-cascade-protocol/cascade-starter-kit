@@ -9,12 +9,13 @@ const drawn = await screens<{
   storedPod(props: object, held?: object[]): string;
   kindsScreen(value: object, held?: object[]): string;
   kindsLoader(api: object): (args: object) => Promise<unknown>;
+  panelsOf(api: object, codes: string[]): Promise<unknown>;
 }>(`
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { HostProvider } from "./api.tsx";
 import { KindsScreen, StoredPod } from "./kinds.tsx";
-export { kindsLoader } from "./kinds.tsx";
+export { kindsLoader, panelsOf } from "./kinds.tsx";
 
 const host = { api: {}, about: {}, samples: [] };
 export const storedPod = (props, held = []) =>
@@ -389,14 +390,17 @@ describe("An entry's page from its store · KindsScreen", () => {
     const panels = drawn.kindsScreen(
       {
         ...value,
-        panels: [
-          {
-            code: "http://loinc.org/rdf/24326-1",
-            notation: "24326-1",
-            name: "Electrolytes panel",
-          },
-          { code: "http://loinc.org/rdf/24320-4", notation: "24320-4" },
-        ],
+        panels: {
+          listed: [
+            {
+              code: "http://loinc.org/rdf/24326-1",
+              notation: "24326-1",
+              name: "Electrolytes panel",
+            },
+            { code: "http://loinc.org/rdf/24320-4", notation: "24320-4" },
+          ],
+          more: 0,
+        },
       },
       [loinc],
     );
@@ -412,6 +416,78 @@ describe("An entry's page from its store · KindsScreen", () => {
       ],
     );
     assert.doesNotMatch(markup, /In LOINC panels/, "an entry in no panel");
+    assert.doesNotMatch(textOf(panels), /more\./, "no panel left out");
+  });
+
+  it("says how many panels it leaves out", () => {
+    const cut = drawn.kindsScreen(
+      {
+        ...value,
+        panels: {
+          listed: [
+            { code: "http://loinc.org/rdf/24326-1", notation: "24326-1" },
+          ],
+          more: 1234,
+        },
+      },
+      [loinc],
+    );
+    assert.match(textOf(cut), /and 1,234 more\./);
+  });
+
+  it("reads the panels each code is in from the tables by its short code, lists each panel once by its full code, and counts the ones the tables leave out; a code the tables cannot read is in none", async () => {
+    const asked: object[] = [];
+    const placed = (n: string, label?: string) => ({
+      code: `http://loinc.org/rdf/${n}`,
+      notation: n,
+      ...(label !== undefined && { about: { name: { label } } }),
+    });
+    const api = {
+      table: (input: { code: string }) => {
+        asked.push(input);
+        if (input.code === "9999-9") return Promise.reject(new Error("none"));
+        return Promise.resolve({
+          facts: {
+            panels: [
+              {
+                heldBy: {
+                  total: 3,
+                  panels: [
+                    placed("24326-1", "Electrolytes panel"),
+                    placed("24320-4"),
+                  ],
+                },
+              },
+            ],
+          },
+        });
+      },
+    };
+    const read = await drawn.panelsOf(api, [
+      "http://loinc.org/rdf/2823-3",
+      "http://loinc.org/rdf/2951-2",
+      "http://loinc.org/rdf/9999-9",
+    ]);
+    assert.deepEqual(asked, [
+      { code: "2823-3" },
+      { code: "2951-2" },
+      { code: "9999-9" },
+    ]);
+    assert.deepEqual(read, {
+      listed: [
+        {
+          code: "http://loinc.org/rdf/24326-1",
+          notation: "24326-1",
+          name: "Electrolytes panel",
+        },
+        {
+          code: "http://loinc.org/rdf/24320-4",
+          notation: "24320-4",
+          name: undefined,
+        },
+      ],
+      more: 2,
+    });
   });
 
   it("credits the series that named it", () => {

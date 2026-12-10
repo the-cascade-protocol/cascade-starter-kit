@@ -90,15 +90,22 @@ async function entryPage(api: PodApi, pod: string, entry: string) {
   };
 }
 
-/** The LOINC panels a test is in, each by its code and name, as the tables list them. */
-type InPanels = readonly {
-  readonly notation: string;
-  readonly name?: string | undefined;
-}[];
+/** The LOINC panels a test is in, each by its code, short code and name, and how many more the page leaves out. */
+export interface InPanels {
+  readonly listed: readonly {
+    readonly code: string;
+    readonly notation: string;
+    readonly name?: string | undefined;
+  }[];
+  readonly more: number;
+}
+
+/** The most panels an entry's page lists; the rest it counts. */
+const PANELS_SHOWN = 10;
 
 /** The panels the tables list any of `codes` in; a code the tables do not hold is in none. */
-async function panelsOf(
-  api: PodApi,
+export async function panelsOf(
+  api: Pick<PodApi, "table">,
   codes: readonly string[],
 ): Promise<InPanels> {
   const read = await Promise.all(
@@ -107,23 +114,31 @@ async function panelsOf(
       if (notation === undefined) return [];
       return [
         api.table({ code: notation }).then(
-          ({ facts }) =>
-            (facts?.panels ?? []).flatMap(({ heldBy }) => heldBy.panels),
+          ({ facts }) => (facts?.panels ?? []).map(({ heldBy }) => heldBy),
           () => [],
         ),
       ];
     }),
   );
-  return [
+  const heldBy = read.flat();
+  const all = [
     ...new Map(
-      read
-        .flat()
-        .map(({ notation, about }) => [
-          notation,
-          { notation, name: about?.name?.label },
+      heldBy
+        .flatMap(({ panels }) => panels)
+        .map(({ code, notation, about }) => [
+          code,
+          { code, notation, name: about?.name?.label },
         ]),
     ).values(),
   ];
+  const unread = heldBy.reduce(
+    (sum, { total, panels }) => sum + total - panels.length,
+    0,
+  );
+  return {
+    listed: all.slice(0, PANELS_SHOWN),
+    more: Math.max(0, all.length - PANELS_SHOWN) + unread,
+  };
 }
 
 /** The LOINC panels a lab result's test is in, each linking the pod's results in it. */
@@ -135,8 +150,8 @@ function Panels({
   panels: InPanels | Promise<InPanels>;
 }) {
   const address = useAddress();
-  const listed = useLate(panels);
-  if (listed === undefined || listed.length === 0) return null;
+  const read = useLate(panels);
+  if (read === undefined || read.listed.length === 0) return null;
   return (
     <div className={card}>
       <h2>In LOINC panels</h2>
@@ -145,12 +160,15 @@ function Panels({
         result was drawn as part of one.
       </p>
       <ul>
-        {listed.map(({ notation, name }) => (
-          <li key={notation}>
-            <a href={address.panel(pod, notation)}>{name ?? notation}</a>
+        {read.listed.map(({ code, notation, name }) => (
+          <li key={code}>
+            <a href={address.panel(pod, code)}>{name ?? notation}</a>
           </li>
         ))}
       </ul>
+      {read.more > 0 && (
+        <p className={muted}>and {read.more.toLocaleString("en")} more.</p>
+      )}
     </div>
   );
 }
@@ -485,7 +503,7 @@ export function KindsScreen() {
         <Back pod={pod} titles={titles} />
         {record.entry !== null && (
           <p>
-            <a href={address.kinds(pod, { entry: record.entry })}>Its entry</a>
+            <a href={address.entry(pod, record.entry)}>Its entry</a>
           </p>
         )}
         <h1>{recordTitle(record.kind)}</h1>
@@ -637,7 +655,7 @@ export function KindsScreen() {
                 {entries.map((entry) => (
                   <tr key={entry.id}>
                     <td>
-                      <a href={address.kinds(pod, { entry: entry.id })}>
+                      <a href={address.entry(pod, entry.id)}>
                         {entryName(entry, said)}
                       </a>
                     </td>
@@ -909,9 +927,7 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
                   <td>{rowNamed(row).name}</td>
                   <td>{row.verdict}</td>
                   <td>
-                    <a href={address.kinds(pod, { entry: row.report })}>
-                      The report
-                    </a>
+                    <a href={address.entry(pod, row.report)}>The report</a>
                   </td>
                 </tr>
               ))}

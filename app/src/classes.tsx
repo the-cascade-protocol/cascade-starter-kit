@@ -188,9 +188,7 @@ export function ClassesPage({
           <ul>
             {[...group.medicines.values()].map((medicine) => (
               <li key={medicine.entry}>
-                <a href={address.kinds(pod, { entry: medicine.entry })}>
-                  {medicine.name}
-                </a>
+                <a href={address.entry(pod, medicine.entry)}>{medicine.name}</a>
                 {medicine.through.size > 0 && (
                   <>
                     {" "}
