@@ -30,7 +30,6 @@ import {
   worldDate,
 } from "@the-cascade-protocol/sandbox/web";
 import { addresses } from "../../addresses.ts";
-import { SECTIONS } from "../../said.ts";
 import type { Host, PodApi } from "../api.tsx";
 
 const BASE = new URL(import.meta.env.BASE_URL, location.href);
@@ -150,7 +149,7 @@ function named<T extends object>(api: T): T {
   ) as T;
 }
 
-const inPage = named(podApi(browser, { sections: SECTIONS }));
+const inPage = named(podApi(browser));
 
 /** PodApi in the page, with Delete all data noted in this browser's storage and a pod made or a reset forgetting it. */
 const api: PodApi = idleCounted({

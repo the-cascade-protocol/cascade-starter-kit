@@ -2,7 +2,7 @@
 
 An app on a Cascade pod: a React app that shows what a pod holds, served on
 Node over the pods in `pods/` or built to run in a browser alone, and commands
-to load, make, remove and ask pods. The screens are yours to change;
+to load, make, remove and read pods. The screens are yours to change;
 `cascade-runtime/app` is a library you depend on, this runtime's own aid to app
 builders (a conforming runtime need not provide it), and `cascade-runtime` keeps the
 pods: this app never writes a pod's files itself.
@@ -47,30 +47,20 @@ samples into the browser, which then keeps its pods itself; the pods in `pods/`
 are not used, and there is no chat.
 
 The pods are on the left, named as their
-people. A pod's page reads as that person's health record: how many records,
-from which places; what is worth a look, such as two hospitals disagreeing on
-how severe an allergy is, or a genetic report that differs from ClinVar today,
-each linking to its entry; and a tile for
-each kind of record, which opens a table you can sort by a heading and filter.
+people. A pod's page reads as that person's health record from the pod's store:
+how many entries of each kind, each opening a table of them, and what is to review;
+the lab changes after a medication started or stopped, when it holds both; each variant
+report against ClinVar, when it holds any; and its latest imports, each opening the records it wrote.
 "+ New pod" makes a pod for anyone by name, or for one of the demo hospitals'
 made-up patients in one click. Tick "Encrypt this pod with six words" there and the app
 shows six words, asks for the second and the fifth, and only then makes the pod with
 every file sealed; after a restart the pod's page asks for the words. The words
-are the only way in and cannot be recovered. `npm run ask` and `npm run console`
-do not open an encrypted pod: they say so in one line.
+are the only way in and cannot be recovered.
 
-Under what is worth a look, a pod with medication history and lab results has
-"What changed": for each test whose results differ before and after a
-medication started or stopped, a card with the two means, a small chart, the
-results behind it and "Open the trend", a chart of that test over time with the
-medication's start and stop dashed across it, at
+A pod with medication history and lab results has a trend for each test, a chart
+of that test over time with the medication's start and stop dashed across it, at
 `/pods/<name>/trend?test=<LOINC>&medication=<RxNorm>`. It states what changed
-after what, never why. A pod brought in more than once also says where that
-comes from: the imports in order, with their source and retrieved date, and the
-medication's earlier and later version. Alex's, Priya's and Martin's pods hold too little to show a card.
-Ines Calloway, a made-up patient at Cascade North, does: her LDL is lower after
-atorvastatin started. "+ New pod", Ines Calloway, "Sign in at Cascade North" and
-"Bring it into … pod" make that pod.
+after what, never why.
 
 The server answers on `127.0.0.1` only, at the port in `PORT`, or 3000. It sees
 a pod loaded while it runs; after `pod:reset` of a pod it has shown, restart it.
@@ -116,9 +106,12 @@ target's WebMCP, and the chat and an MCP client when they are added, alike.
 Each calls the app's PodApi only, takes one kind of act, and has the consent tier
 the protocol gives that kind:
 
-- **free**, reads: `list_pods`, `find_changes`, `finding_rows`, `lab_series`,
-  `timeline`, `worth_a_look` and `ask`; and moving the app: `open_pod`,
-  `open_trend`, `open_entry`, `open_classes`, `open_panel` and `open_table`.
+- **free**, reads: `list_pods`; the store's calls `list_entries`, `get_entry`,
+  `get_record`, `counts`, `review`, `left_out`, `list_imports`,
+  `list_activity`, `get_import` and `list_subjects`; `find_changes`, `finding_rows`,
+  `lab_series` and `timeline`; `reference_table_checks`; and moving the app:
+  `open_pod`, `open_trend`, `open_entry`, `open_classes`, `open_panel` and
+  `open_table`.
 - **ask**, writes the person confirms first: `make_pod` (never encrypted),
   `check_tables` and `set_world_date`.
 - **never**, the tier of the kinds of act no tool takes, so what no tool calls: making an encrypted pod, its six words and
@@ -142,8 +135,6 @@ script goes after `--`, or npm keeps it for itself.
   folder as a person puts it there: `alex-rivera x-e12` as
   `apple_health_export`, `priya-natarajan kestrel-harbor-health-summary.xml` as
   that file.
-- `ask` and `console` need `--pod <name>` whenever the app has more than one
-  pod, as a made app does; it may be left out only when there is exactly one.
 - `npm test` runs the app's own tests (`test/`); the app ships none, since PodApi,
   the server's handler and the tool list are tested in cascade-runtime.
 - `npm run test:e2e` needs the browser installed once, with `npx playwright install chromium`; `npm install` does not
@@ -157,7 +148,7 @@ which Node runs as it is.
 - `index.html`, `src/`: the app, in React, routed by React Router in data
   mode and built by Vite (`vite.config.ts`, with `cascadeRuntime` of `cascade-runtime/vite`, which adds
   what each target carries beside its bundle). `src/App.tsx` holds the routes,
-  and each screen has its file: `pod.tsx`, `entry.tsx`, `trend.tsx`,
+  and each screen has its file: `pod.tsx`, `kinds.tsx` (a kind's entries, an entry, a record, an import), `trend.tsx`,
   `classes.tsx`, `panel.tsx`, `tables.tsx`, `hospitals.tsx`, `newpod.tsx`;
   `AGENTS.md` says how to add one. The look is Tailwind 4: utilities on the
   elements, the colours and their dark values in `src/style.css`. A screen
@@ -171,7 +162,7 @@ which Node runs as it is.
   `error`, with `data-error` saying why. Under the pods, the sidebar lists
   the reference tables the pods are matched with; `/tables/<id>/` shows one
   with a search, and Check now reads their feeds again.
-- `said.ts`: what the pages say that is the app's own: its tiles, the chart's geometry and the words of its menus
+- `said.ts`: what the pages say that is the app's own: the chart's geometry and the words of its menus
   and forms. `addresses.ts` is every address of the app.
 - `server/`: `npm start`'s server; `app.ts` mounts `appHandler` of `cascade-runtime/app`.
 - `demo-hospital/`: the pretend hospitals, a package of this app's own.

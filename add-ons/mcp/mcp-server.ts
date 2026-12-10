@@ -1,5 +1,5 @@
 // The MCP server over the app's pods: what `mcp.ts` serves on stdio. A client such as Claude Desktop or VS Code lists
-// the pods, asks the curated questions and runs the analytics of `cascade-runtime` (`changeTools`). It offers the free
+// the pods, reads their entries through the store's calls and runs the analytics of `cascade-runtime` (`changeTools`). It offers the free
 // reads of `TOOLS` of `cascade-runtime/app`: an MCP client never moves the app, and never writes.
 import console from "node:console";
 import { readFile } from "node:fs/promises";
@@ -9,14 +9,12 @@ import { Refusal } from "cascade-runtime";
 import { type Door, type PodApi, TOOLS } from "cascade-runtime/app";
 import { type ToolInput, withPod } from "cascade-runtime/tools";
 
-export { DEFAULT_ROWS, MAXIMUM_ROWS, QUESTIONS } from "cascade-runtime/tools";
-
 export const WARNING =
   "A hosted client (Claude Desktop, VS Code with a hosted model, any chat service) sends what these tools return to its provider. The example and story pods are made up; a person's own pod is theirs to decide about before it is asked here.";
 
 const INSTRUCTIONS = `${WARNING}
 
-Every tool but list_pods takes the pod's name: list_pods gives the names. find_changes states what changed in a person's lab results after a medication started or stopped, with the numbers; never why. Use its numbers as they are, and say when it finds nothing. reference_table_checks states what the pod's records and the reference tables say together, with the table version each row cites. worth_a_look is a good first call: it lists what the pod's page flags (an entry that needs review, a report that differs from ClinVar today, medications that share an ingredient), each with its entry's ID, saying what is flagged and never why. Each finding's view is the address of a page that draws its results as a chart; it opens while the app is running (npm start).`;
+Every tool but list_pods takes the pod's name: list_pods gives the names. find_changes states what changed in a person's lab results after a medication started or stopped, with the numbers; never why. Use its numbers as they are, and say when it finds nothing. reference_table_checks states what the pod's records and the reference tables say together, with the table version each row cites. review is a good first call: it lists what waits on the person. Each finding's view is the address of a page that draws its results as a chart; it opens while the app is running (npm start).`;
 
 const READS = TOOLS.filter(
   ({ tier, opens }) => tier === "free" && opens === undefined,
@@ -66,7 +64,7 @@ export function podServer(
       {
         name: "cascade-pod",
         version,
-        description: `Questions and changes over the pods of a Cascade app. ${WARNING}`,
+        description: `Reads the pods of a Cascade app; it changes nothing in them. ${WARNING}`,
       },
       { instructions: INSTRUCTIONS },
     );

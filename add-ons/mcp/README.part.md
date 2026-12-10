@@ -7,7 +7,7 @@ The MCP server, `npm run mcp`, offers the free reads.
 - `mcp.ts`, `mcp-server.ts`: the MCP server on stdio, and the tools it
   offers; `test/mcp.test.ts` connects a client to it in memory.
 
-## Ask the pods from Claude Desktop, VS Code or any MCP client
+## Read the pods from Claude Desktop, VS Code or any MCP client
 
 `npm run mcp` is an [MCP](https://modelcontextprotocol.io) server on stdio over
 the app's pods. A client starts it; it prints nothing itself. It does not open
@@ -21,15 +21,21 @@ an encrypted pod. It offers:
   why. Each finding of `find_changes` carries `view`, the address of the trend
   that draws its results; it opens while `npm start` runs, on `PORT` if the
   client has it too, else 3000.
-- `worth_a_look`: what the pod's page lists under Worth a look, in its order:
-  each line's sentence, its entry's ID and its tag. It states what is flagged
-  (an entry that needs review, a report that differs from ClinVar today,
-  medications that share an ingredient), never why.
-- `ask`: a pod's records by the name of a question (allergies, conditions,
-  medications, medication history, lab results, immunizations, procedures,
-  genetic variants, reports and notes, the person, where an entry came from,
-  what needs review), a few rows of the many; it never takes a query of your
-  own.
+- `list_entries`: a page of a pod's entries, filtered by kind, status and
+  name, sorted by name or date. An entry is one allergy, medication or result
+  however many sources sent it.
+- `get_entry`: one entry, its records with the lead first, and each value it
+  shows with the record and version it came from.
+- `get_record`: one record, its current version and entry, and with `history`
+  every revision.
+- `counts`, `review`, `list_imports`, `get_import` and `list_subjects`: each kind's
+  records and entries, what waits on the person, the imports, and whom the pod
+  is about.
+- `left_out`: the records left out, each with the reason and the judgment or
+  patient profile that reason rests on.
+- `list_activity`: every act that changed the pod, oldest first, a page at a
+  time: imports, entry sessions, connects, matcher runs, judgments and notes,
+  each with when, who said it and how many records it touched.
 - `reference_table_checks`: what the pod's records and the app's reference
   tables say together: each variant report that differs from ClinVar today and
   each pair of active medications whose codes share an ingredient, each row
@@ -37,8 +43,7 @@ an encrypted pod. It offers:
   series is held (`held: false` is not checked, not nothing found).
 
 These are the tools of `cascade-runtime/tools`, which `cascade-mcp` serves too
-over a folder of pods outside an app (see its README); `worth_a_look` is this
-app's own. Every tool but `list_pods` takes the pod's name. Ask "find anything interesting
+over a folder of pods outside an app (see its README). Every tool but `list_pods` takes the pod's name. Ask "find anything interesting
 in this pod" or "did anything change after I stopped metformin?" and the client
 calls the tools. Restart the client's server after `npm run pod:reset` of a pod
 it has shown.

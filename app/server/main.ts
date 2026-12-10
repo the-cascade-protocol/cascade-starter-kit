@@ -26,7 +26,6 @@ import {
 } from "cascade-runtime/app";
 import { devOptions } from "cascade-runtime/vite";
 import { PODS } from "../pods.ts";
-import { SECTIONS } from "../said.ts";
 import { appServer, type ChatServed, type Served } from "./app.ts";
 import { buildStalePages } from "./built.ts";
 import { nodeHospitals } from "./demo-hospitals.ts";
@@ -97,8 +96,9 @@ function startingDate(): string | undefined {
   return asOf;
 }
 
+// Each pod keeps a store beside it (#1124), as nodeHost does by default, which the pod's screens read.
 const host = nodeHost({ folder: PODS, unsaid });
-const api = podApi(host, { sections: SECTIONS });
+const api = podApi(host);
 const demo = await hospitalsHeld();
 const people = demoPeople(demo);
 const startedAsOf = startingDate();

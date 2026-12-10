@@ -19,7 +19,12 @@ import {
   validateUIMessages,
 } from "ai";
 import { checkInput, type InputSchema, Refusal } from "cascade-runtime";
-import { CHANGED, changeSaid, entryId, maps, TOOLS } from "cascade-runtime/app";
+import {
+  CHANGED,
+  changeSaid,
+  type Operations,
+  TOOLS,
+} from "cascade-runtime/app";
 import { withPod } from "cascade-runtime/tools";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -53,9 +58,6 @@ const TOOL_FAILED = "the server failed; its log says why";
 const REFUSED = "The model declined to answer.";
 const ROUNDS = `the model was still asking for tools after ${MAX_ROUNDS} rounds`;
 
-/** PodApi's operations as the tools call them: each takes its input and resolves its output. */
-export type PodApi = Record<string, (input: never) => Promise<unknown>>;
-
 interface Finding {
   key: string;
   kind: string;
@@ -76,11 +78,45 @@ function saidOf(finding: Finding, about: Map<string, unknown>) {
     : changeSaid(finding as never, about as never);
 }
 
-/** A finding's rows as a card shows them: each lab result by its entry's ID. */
+/** The names the pod's store's tables give the findings' medications and tests, as `changeSaid` reads them. */
+async function namesOf(
+  api: Operations,
+  input: object,
+  found: readonly object[],
+): Promise<Map<string, unknown>> {
+  const codes = (
+    found as readonly {
+      medication: { code?: string };
+      test: { code: string };
+    }[]
+  ).flatMap(({ medication, test }) =>
+    medication.code === undefined ? [test.code] : [medication.code, test.code],
+  );
+  const { codes: said } = await api
+    .codes({
+      pod: (input as { pod: string }).pod,
+      codes,
+    })
+    .catch(() => ({ codes: [] }));
+  return new Map(
+    said.flatMap(({ code, name, nameFrom }) =>
+      name === undefined
+        ? []
+        : [
+            [
+              code,
+              { name: { label: name, altLabels: [], origin: nameFrom ?? "" } },
+            ],
+          ],
+    ),
+  );
+}
+
+/** A finding's rows as a card shows them: each lab result by its entry, as the store names it. */
 const rowsOf = ({ rows }: Finding) =>
   (["before", "after"] as const).flatMap((side) =>
     rows[side].map((row) => ({
-      entry: entryId(row.entry ?? ""),
+      entry: row.entry ?? "",
       performed: row.performed,
       value: row.value,
       unit: row.unit,
@@ -101,9 +137,9 @@ interface Listed {
   readonly tier: string;
   readonly ofPod?: boolean;
   readonly opens?: boolean;
-  run(api: PodApi, input: Input, door: object): Promise<unknown>;
+  run(api: Operations, input: Input, door: object): Promise<unknown>;
   findings?(
-    api: PodApi,
+    api: Operations,
     input: Input,
     door: object,
   ): Promise<{ value: { key: string }[]; found: Finding[] }>;
@@ -168,7 +204,7 @@ async function running<T>(run: () => Promise<T>): Promise<T> {
  * finding with its rows and the app's sentence, and the model the compact finding. The navigation and ask tools have
  * no `execute`: the model's call to one ends the server's turn and goes to the page.
  */
-export function chatTools(api: PodApi): ToolSet {
+export function chatTools(api: Operations): ToolSet {
   return Object.fromEntries(
     LISTED.map((each) => {
       const schema = each.ofPod ? withPod(each.inputSchema) : each.inputSchema;
@@ -194,13 +230,10 @@ export function chatTools(api: PodApi): ToolSet {
             ...offered,
             execute: (input) =>
               running(async () => {
-                const [{ value, found }, said] = await Promise.all([
-                  findings(api, input, { address: ADDRESS }),
-                  api.said({ pod: input.pod } as never),
-                ]);
-                const { about } = maps(said as never) as {
-                  about: Map<string, unknown>;
-                };
+                const { value, found } = await findings(api, input, {
+                  address: ADDRESS,
+                });
+                const about = await namesOf(api, input, found);
                 return value.map((finding) => {
                   const whole = found.find(({ key }) => key === finding.key)!;
                   return {
@@ -233,19 +266,14 @@ export function chatTools(api: PodApi): ToolSet {
 const POD_RULE = "pod must be a pod's name, or an empty string for none";
 const PAGE_RULE = "page must be an address on this app, starting with /";
 const MESSAGES_RULE = "messages must be a list with at least one message";
-const CONTEXT_RULE = `context must be { kind: "finding", key }, { kind: "entry", id }, { kind: "trend", test, medication? } or { kind: "worth", entry }, each value a text of at most ${MAX_CONTEXT} characters`;
+const CONTEXT_RULE = `context must be { kind: "trend", test, medication? }, each value a text of at most ${MAX_CONTEXT} characters`;
 
 const said = z.string().min(1).max(MAX_CONTEXT);
-const CONTEXT = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("finding"), key: said }),
-  z.strictObject({ kind: z.literal("entry"), id: said }),
-  z.strictObject({
-    kind: z.literal("trend"),
-    test: said,
-    medication: said.optional(),
-  }),
-  z.strictObject({ kind: z.literal("worth"), entry: said }),
-]);
+const CONTEXT = z.strictObject({
+  kind: z.literal("trend"),
+  test: said,
+  medication: said.optional(),
+});
 
 /** A message as the AI SDK's chat sends it: the person's in text, the model's as the stream made it. */
 const MESSAGE = z
@@ -384,7 +412,7 @@ function instructionsOf({
     ...(context === undefined
       ? []
       : [
-          `The person asked about this: ${JSON.stringify(context)}. It names a finding by its key, an entry by its ID, a trend by its test and medication, or a line of Worth a look by its entry's ID; worth_a_look gives that line, which says what is flagged and never why. Find it with the tools.`,
+          `The person asked about this: ${JSON.stringify(context)}. It names a trend by its test and medication. Find it with the tools.`,
           EXPLAIN_THE_THING,
         ]),
   ].join("\n\n");
@@ -469,7 +497,7 @@ export function chatRoutes({
   api,
   model,
 }: {
-  api: PodApi;
+  api: Operations;
   model: Model | undefined;
 }) {
   const tools = chatTools(api);
@@ -501,9 +529,7 @@ export function chatRoutes({
         }
         try {
           const body = await bodyOf(given, tools);
-          const names = (await api.pods({} as never)) as {
-            pods: { name: string }[];
-          };
+          const names = await api.pods({});
           if (
             body.pod !== "" &&
             !names.pods.some(({ name }) => name === body.pod)

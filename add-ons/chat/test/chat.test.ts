@@ -7,7 +7,6 @@ import { launchCookie, newLaunch, nodeHost, podApi } from "cascade-runtime/app";
 import { replayKit } from "cascade-runtime/fixtures";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Model } from "../models.ts";
-import { SECTIONS } from "../said.ts";
 import { appServer } from "../server/app.ts";
 import { chatRoutes } from "../server/chat.ts";
 
@@ -63,7 +62,7 @@ beforeAll(async () => {
   await replayKit("alex-rivera", join(folder, "alex-rivera"), {
     through: "E2",
   });
-  api = podApi(nodeHost({ folder }), { sections: SECTIONS });
+  api = podApi(nodeHost({ folder }));
   app = appServer({
     api,
     own: () => ({ hosts: new Set(["app.test"]), origins: new Set([ORIGIN]) }),

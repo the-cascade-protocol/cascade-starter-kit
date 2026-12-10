@@ -144,7 +144,6 @@ export function TrendPage({
             unit={unit}
             title={name}
             desc={`${resultsSaid(points.length)} from ${dayAtInWords(Math.min(...times))} to ${dayAtInWords(Math.max(...times))}, from ${rounded(Math.min(...values))} to ${rounded(Math.max(...values))} ${unit}.${marks.map(({ time, text }) => ` ${text} ${dayAtInWords(time)}.`).join("")}`}
-            axes
           />
           <Lane
             id="trend-lane"

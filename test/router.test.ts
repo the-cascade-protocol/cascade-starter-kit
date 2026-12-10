@@ -116,7 +116,10 @@ const api = {
     title: "Alex Rivera",
     encrypted: false,
   }),
-  answers: async () => ({ answers: {}, changes: [] }),
+  counts: async () => ({ kinds: [] }),
+  review: async () => ({ items: [] }),
+  imports: async () => ({ items: [] }),
+  unheldTables: async () => ({ versions: [] }),
   hospitals: async () => ({ rows: [] }),
   setWorldDate: async ({ date }: { date: string }) => {
     throw refused(`"${date}" is not a date.`);
@@ -187,8 +190,8 @@ describe("Reading for a screen and running a step · routes(), watch()", () => {
         });
       };
       const markup = await routed.draw(
-        { ...api, answers: unopened },
-        "/pods/alex-rivera/entries/e1",
+        { ...api, counts: unopened },
+        "/pods/alex-rivera/kinds",
       );
       assert.match(
         textOf(markup),
@@ -217,8 +220,8 @@ describe("Reading for a screen and running a step · routes(), watch()", () => {
             locked = true;
             return { locked: ["alex-rivera"] };
           },
-          answers: async () => {
-            if (!locked) return { answers: {}, changes: [] };
+          counts: async () => {
+            if (!locked) return { kinds: [] };
             throw Object.assign(new Error("a secret is needed"), {
               name: "Unopened",
               outcome: "secret needed",

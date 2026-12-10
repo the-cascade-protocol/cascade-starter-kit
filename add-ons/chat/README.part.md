@@ -48,8 +48,9 @@ the model asks to make a pod, check the tables or move the world's date, the
 page asks you first, and Cancel tells the model no. The chat is the Node
 app's only: `npm run browser` has none.
 
-An empty chat offers up to four questions worked out from the pod's own records
-(not by a model), such as "Did LDL cholesterol change after atorvastatin 20 MG Oral Tablet
-started?", and each What changed card, each trend and each entry has an "Ask
-about this" button that opens a new chat about that one thing, named at the top
-of the chat. The model is told to explain the thing, never the person.
+An empty chat offers up to three fixed questions, each only when the pod holds
+what answers it: "Find anything interesting in this pod", "What are my active
+medications?" and "Which medications have I stopped?". Each trend has an "Ask
+about this" button that opens a new chat about that trend, named at the top of
+the chat.
+The model is told to explain the thing, never the person.

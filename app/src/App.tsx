@@ -27,8 +27,8 @@ import { AskProvider } from "./ask.tsx";
 import { ClassesScreen, classesLoader } from "./classes.tsx";
 import { ConfirmProvider } from "./confirm.tsx";
 import { PageState } from "./doing.ts";
-import { EntryScreen, entryLoader } from "./entry.tsx";
 import { HospitalsScreen, hospitalsLoader } from "./hospitals.tsx";
+import { KindsScreen, kindsLoader } from "./kinds.tsx";
 import { button, lead } from "./look.ts";
 import { WordsScreen, wordsLoader } from "./newpod.tsx";
 import { PanelScreen, panelLoader } from "./panel.tsx";
@@ -171,10 +171,10 @@ export function routes(host: Host): RouteObject[] {
           children: [
             leaf("/", home, NoPods),
             leaf("pods/:pod", podLoader(api), PodScreen),
-            leaf("pods/:pod/entries/:id", entryLoader(api), EntryScreen),
             leaf("pods/:pod/trend", trendLoader(api), TrendScreen),
             leaf("pods/:pod/classes", classesLoader(api), ClassesScreen),
             leaf("pods/:pod/panel", panelLoader(api), PanelScreen),
+            leaf("pods/:pod/kinds", kindsLoader(api), KindsScreen),
             leaf("pods/:pod/hospitals", hospitalsLoader(api), HospitalsScreen),
             {
               path: "pods/:pod/connections/:n",

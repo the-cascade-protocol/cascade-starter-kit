@@ -16,7 +16,12 @@ export function watched(page: Page): Page {
   };
   page.on("pageerror", (error) => say(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") say(message.text());
+    if (message.type() === "error")
+      say(`${message.text()} (${message.location().url || "no address"})`);
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400)
+      say(`${response.url()} answered ${response.status()}`);
   });
   page.on("requestfailed", (request) =>
     say(`${request.url()}: ${request.failure()?.errorText ?? ""}`),
@@ -200,16 +205,8 @@ export const KEPT_PLAIN: readonly string[] = [
 /** Every other path of a stored encrypted pod: a generation of the sealed index, or a sealed file named by a keyed hash, in a folder of its first two letters. */
 const SEALED_PATH = /^sealed\/(?:index\/\d+|[0-9a-f]{2}\/[0-9a-f]{62})$/;
 
-/**
- * The files the runtime keeps a pod's answers, its title and its build in, beside the pod, under these names whatever the
- * pod holds: its build as its working copy, or, from a runtime before that, as the derived state alone.
- */
-export const ANSWERS_KEPT: readonly string[] = [
-  "answers.json",
-  "pod.json",
-  "build.trig",
-  "build.nt",
-];
+/** The file the runtime keeps beside a pod, under this name whatever the pod holds: its title. */
+export const KEPT_BESIDE: readonly string[] = ["pod.json"];
 
 /**
  * The paths of a stored encrypted pod that are neither kept in the clear (`plain`, the pod's own by default) nor
@@ -233,18 +230,23 @@ export function readable(page: Page): Promise<string> {
   });
 }
 
-/** Each tile the pod's page shows, by its kind, with the count it shows. */
-export async function tiles(page: Page): Promise<Map<string, number>> {
+/** The kinds table the page shows (a pod's page, or its Entries by kind): each kind's entries, by kind. */
+export async function kindsShown(page: Page): Promise<Map<string, number>> {
   return new Map(
-    await page.$$eval(".tiles .tile", (shown) =>
-      shown.map(
-        (tile) =>
-          [
-            tile.querySelector(".kind")?.textContent ?? "",
-            Number(tile.querySelector(".count")?.textContent),
-          ] as [string, number],
-      ),
-    ),
+    await page.$$eval("table", (tables) => {
+      const kinds = tables.find(
+        (table) =>
+          [...table.querySelectorAll("thead th")]
+            .map((cell) => (cell.textContent ?? "").trim())
+            .join(" ") === "kind entries records",
+      );
+      return [...(kinds?.querySelectorAll("tbody tr") ?? [])].map((row) => {
+        const [kind, entries] = [...row.querySelectorAll("td")].map((cell) =>
+          (cell.textContent ?? "").trim(),
+        );
+        return [kind ?? "", Number(entries)] as [string, number];
+      });
+    }),
   );
 }
 

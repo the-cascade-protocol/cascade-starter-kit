@@ -23,12 +23,6 @@ const LINK = { target: "", download: false };
 const ADDRESSES = [
   ["screen", "/cascade/", true, "the home screen"],
   ["screen", "/cascade/pods/priya-natarajan/", true, "a pod"],
-  [
-    "screen",
-    "/cascade/pods/alex-rivera/entries/a.b",
-    true,
-    "an entry with a dot",
-  ],
   ["screen", "/cascade/tables/c1a6/?q=141&page=2", true, "a table's search"],
   ["screen", "/cascade/encrypted-pods/grace-hopper", true, "the six words"],
   ["served", "/cascade/signed-in.html", false, "a file the app serves"],

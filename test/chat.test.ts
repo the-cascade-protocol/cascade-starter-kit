@@ -14,9 +14,10 @@ import {
   openPod,
   type Pod,
   pullFiles,
+  type Row,
   textRow,
-  timelineIn,
 } from "cascade-runtime";
+import { keptStore } from "cascade-runtime/store";
 import { withPod } from "cascade-runtime/tools";
 import { importClaimingEveryProfile } from "./claiming.js";
 import { appPodApi } from "./fixtures.js";
@@ -67,12 +68,9 @@ type Api = {
   close(): Promise<void>;
 };
 type Schema = { properties?: Record<string, unknown> };
-const { changeSaid, entryId, HISTORY, maps, NEVER, TOOLS } =
+const { changeSaid, NEVER, TOOLS } =
   (await import("cascade-runtime/app")) as unknown as {
     changeSaid: (finding: unknown, about: Map<string, unknown>) => string;
-    entryId: (entry: string) => string;
-    HISTORY: string;
-    maps: (output: object) => { about: Map<string, unknown> };
     NEVER: { op: string; with?: string }[];
     TOOLS: {
       name: string;
@@ -84,8 +82,14 @@ const { changeSaid, entryId, HISTORY, maps, NEVER, TOOLS } =
   };
 
 const STATIN = "story-statin";
-/** What the tables call atorvastatin, which no record of the pod calls it. */
-const TABLES_NAME = "the tables' atorvastatin";
+/**
+ * What the pod's RxNorm names table calls atorvastatin 20 MG Oral Tablet (RxNorm 617310): its skos:prefLabel in the
+ * table's current version, the one the package's starter tables carry (M10).
+ */
+const RXNORM_NAME = "atorvastatin 20 MG Oral Tablet";
+/** What the pod's LOINC names table calls LDL cholesterol by direct assay (LOINC 18262-6), as for `RXNORM_NAME`. */
+const LOINC_NAME =
+  "Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay";
 const KEY = "sk-test-key-that-must-not-leave";
 const pods = new Map<string, Pod>();
 let api: Api;
@@ -99,16 +103,13 @@ function apiOverStatin(): Promise<Api> {
       ({ patient }) => patient === STATIN,
     )!;
     const { pull } = await pulled(north, story.patient);
-    const statin = await openPod();
+    const statin = await openPod(undefined, { store: keptStore });
     const imported = await importClaimingEveryProfile(
       statin,
       pullFiles(pull, "north"),
     );
     assert.equal(imported.refused, undefined);
     pods.set(STATIN, statin);
-    const atorvastatin = timelineIn(await statin.ask(HISTORY)).find(
-      ({ notation }) => notation === "617310",
-    )!.code;
     return appPodApi<Api>({
       pods: {
         names: async () => [...pods.keys()],
@@ -117,15 +118,7 @@ function apiOverStatin(): Promise<Api> {
       },
       tables: async () => ({
         held: async () => [],
-        about: async (codes: string[]) =>
-          new Map(
-            codes
-              .filter((code) => code === atorvastatin)
-              .map((code) => [
-                code,
-                { name: { label: TABLES_NAME, altLabels: [] } },
-              ]),
-          ),
+        about: async () => new Map(),
       }),
       opensEncrypted: true,
       unsaid() {},
@@ -366,13 +359,16 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
 
     it("returns to the page each finding with its sentence, the address of its trend screen and the rows behind it", async () => {
       assert.equal(finding.key, "start:617310:18262-6");
-      assert.match(finding.said, /^LDL.* was lower after .* was prescribed\.$/);
+      assert.equal(
+        finding.said,
+        `${LOINC_NAME} was lower after ${RXNORM_NAME} was prescribed.`,
+      );
       assert.equal(
         finding.view,
         `/pods/${STATIN}/trend?test=18262-6&medication=617310`,
       );
-      const lab = await pods.get(STATIN)!.ask("pod/My lab results");
-      const entries = new Set(lab.map((row) => entryId(textRow(row).entry!)));
+      const lab = pods.get(STATIN)!.store!.labResults!() as unknown as Row[];
+      const entries = new Set(lab.map((row) => textRow(row).entry!));
       for (const each of findings) {
         assert.match(
           each.said,
@@ -393,14 +389,13 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
       assert.ok(!toModel.includes('"rows"'));
     });
 
-    it("says each finding in the sentence the app's own screen says, naming the medication as the reference tables do", async () => {
+    it("says each finding in the app's sentence for it, naming the test and the medication as the pod's names tables do", async () => {
       const { found: pageFindings } = await api.tool({
         pod: STATIN,
         tool: "find_changes",
         input: {},
       });
       const [whole] = pageFindings;
-      const names = maps(await api.said({ pod: STATIN })).about;
       const { model } = fakeModel([
         calling(call("c1", "find_changes", { pod: STATIN })),
         reply("Done."),
@@ -412,11 +407,21 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
       const same = (found!.output as { said: string; key: string }[]).find(
         ({ key }) => key === whole!.key,
       );
-      assert.ok(
-        same!.said.endsWith(`after ${TABLES_NAME} was prescribed.`),
+      const { medication, test } = whole as unknown as {
+        medication: { code: string };
+        test: { code: string };
+      };
+      assert.equal(
         same!.said,
+        changeSaid(
+          whole,
+          new Map([
+            [medication.code, { name: { label: RXNORM_NAME, altLabels: [] } }],
+            [test.code, { name: { label: LOINC_NAME, altLabels: [] } }],
+          ]),
+        ),
       );
-      assert.equal(same!.said, changeSaid(whole, names));
+      assert.ok(same!.said.includes(RXNORM_NAME), same!.said);
     });
 
     it("names the pod and the address on screen in the model's instructions", () => {
@@ -448,7 +453,7 @@ describe("Answering a person's question with a model · POST /chat, GET /chat, c
   });
 
   describe('given a chat begun from an "Ask about this" button (`context`)', () => {
-    const context = { kind: "finding", key: "start:617310:18262-6" };
+    const context = { kind: "trend", test: "18262-6", medication: "617310" };
     let asked: string;
     let plain: string;
 
@@ -814,12 +819,6 @@ describe("Letting a model use the app's tools from the chat · chatTools(), MAX_
           /pod is required/,
         ],
         [
-          "returns a tool error for an `ask` question that is SPARQL",
-          "ask",
-          { pod: STATIN, question: "SELECT * WHERE {}" },
-          /must be one of/,
-        ],
-        [
           "returns a tool error for a lab test the pod has no result of",
           "lab_series",
           { pod: STATIN, test: "0000-0" },
@@ -1103,28 +1102,18 @@ describe("Checking a chat request before the model is called · POST /chat", () 
         /context must be/,
       ],
       [
-        "returns 400 for a finding's `context` with a property of another kind",
-        { ...good, context: { kind: "finding", key: "x", id: "y" } },
+        "returns 400 for a trend's `context` with a property it does not take",
+        { ...good, context: { kind: "trend", test: "t", id: "y" } },
         /context must be/,
       ],
       [
-        "returns 400 for a finding's `context` with no `key`",
-        { ...good, context: { kind: "finding" } },
+        "returns 400 for a trend's `context` with no `test`",
+        { ...good, context: { kind: "trend" } },
         /context must be/,
       ],
       [
-        "returns 400 for an entry's `context` whose `id` is no text",
-        { ...good, context: { kind: "entry", id: 7 } },
-        /context must be/,
-      ],
-      [
-        "returns 400 for a Worth a look `context` with no `entry`",
-        { ...good, context: { kind: "worth" } },
-        /context must be/,
-      ],
-      [
-        "returns 400 for a Worth a look `context` that carries a sentence",
-        { ...good, context: { kind: "worth", entry: "e1", sentence: "x" } },
+        "returns 400 for a `context` of a kind it does not take, such as the old entry's",
+        { ...good, context: { kind: "entry", id: "e1" } },
         /context must be/,
       ],
       [
@@ -1134,7 +1123,7 @@ describe("Checking a chat request before the model is called · POST /chat", () 
       ],
       [
         "returns 400 for a `context` key over 200 characters",
-        { ...good, context: { kind: "finding", key: "x".repeat(201) } },
+        { ...good, context: { kind: "trend", test: "x".repeat(201) } },
         /context must be/,
       ],
       [
@@ -1179,7 +1168,7 @@ describe("Checking a chat request before the model is called · POST /chat", () 
       const accepted = [
         good,
         { ...good, id: "chat-1", trigger: "submit-message", messageId: "m1" },
-        { ...good, context: { kind: "worth", entry: "e1" } },
+        { ...good, context: { kind: "trend", test: "18262-6" } },
         { ...good, messages: [user("open it"), answered] },
       ];
       const fake = fakeModel(accepted.map(() => reply("Done.")));
