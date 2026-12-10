@@ -119,6 +119,7 @@ const api = {
   counts: async () => ({ kinds: [] }),
   review: async () => ({ items: [] }),
   imports: async () => ({ items: [] }),
+  unheldTables: async () => ({ versions: [] }),
   hospitals: async () => ({ rows: [] }),
   setWorldDate: async ({ date }: { date: string }) => {
     throw refused(`"${date}" is not a date.`);
