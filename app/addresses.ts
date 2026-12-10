@@ -24,29 +24,30 @@ const query = (fields: Record<string, string | number | undefined>): string => {
 /** The addresses of the app served under `base`, a path ending in `/`. */
 export function addresses(base = "/") {
   const pod = (name: string) => `${base}pods/${encodeURIComponent(name)}/`;
+  /**
+   * The store's lists (#1124): the kinds the pod holds, one kind's entries, one entry with its records, one record with
+   * its revisions, or one import with the records it wrote.
+   */
+  const kinds = (
+    name: string,
+    asked: {
+      kind?: string;
+      cursor?: string;
+      entry?: string;
+      record?: string;
+      import?: string;
+    } = {},
+  ) => `${pod(name)}kinds${query({ ...asked })}`;
   return {
     home: base,
     pod,
-    entry: (name: string, entry: string) =>
-      `${pod(name)}kinds${query({ entry })}`,
+    kinds,
+    /** An entry's page, as the runtime's page tools ask for it: `kinds` with the entry. */
+    entry: (name: string, entry: string) => kinds(name, { entry }),
     trend: (name: string, { test, medication }: Trend) =>
       `${pod(name)}trend${query({ test, medication })}`,
     classes: (name: string, picked?: string) =>
       `${pod(name)}classes${query({ class: picked })}`,
-    /**
-     * The store's lists (#1124): the kinds the pod holds, one kind's entries, one entry with its records, one record with
-     * its revisions, or one import with the records it wrote.
-     */
-    kinds: (
-      name: string,
-      asked: {
-        kind?: string;
-        cursor?: string;
-        entry?: string;
-        record?: string;
-        import?: string;
-      } = {},
-    ) => `${pod(name)}kinds${query({ ...asked })}`,
     panel: (name: string, panel: string) =>
       `${pod(name)}panel${query({ panel })}`,
     hospitals: (name: string, q?: string) =>

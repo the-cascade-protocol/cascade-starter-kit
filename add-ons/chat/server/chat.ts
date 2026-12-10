@@ -412,8 +412,7 @@ function instructionsOf({
     ...(context === undefined
       ? []
       : [
-          `The person asked about this: ${JSON.stringify(context)}. It names a trend by its test and medication.
- Find it with the tools.`,
+          `The person asked about this: ${JSON.stringify(context)}. It names a trend by its test and medication. Find it with the tools.`,
           EXPLAIN_THE_THING,
         ]),
   ].join("\n\n");

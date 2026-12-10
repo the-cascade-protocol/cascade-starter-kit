@@ -64,7 +64,7 @@ export function podServer(
       {
         name: "cascade-pod",
         version,
-        description: `Questions and changes over the pods of a Cascade app. ${WARNING}`,
+        description: `Reads the pods of a Cascade app; it changes nothing in them. ${WARNING}`,
       },
       { instructions: INSTRUCTIONS },
     );

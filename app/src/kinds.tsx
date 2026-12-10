@@ -1,5 +1,6 @@
 // A pod's entries by kind, as the store gives them (#1124): the kinds the pod holds with how many entries and records of
-// each, one kind's entries a page at a time, one entry with the records it joins, one record with its revisions, or one
+// each, one kind's entries a page at a time, one entry with the records it joins (a lab result's with the LOINC panels
+// its test is in, each linking the pod's results in it), one record with its revisions, or one
 // import with the records it wrote. Rows in tables, as the store's calls give them, never an IRI: a record or a
 // document is named by what the pod says of it and linked to its own page. An entry is named by the first of its codes
 // the current tables name, else by its records' own name, and tagged when that code, or with none the first of its
@@ -55,6 +56,8 @@ type KindsAsked =
       readonly pod: string;
       readonly entry: EntryShown;
       readonly imports: readonly ImportListed[];
+      /** A lab result's: the LOINC panels the tables list its test in, read once the page is drawn. */
+      readonly panels?: InPanels | Promise<InPanels>;
     } & Said)
   | {
       readonly pod: string;
@@ -74,9 +77,82 @@ async function entryPage(api: PodApi, pod: string, entry: string) {
   ]);
   const said = await codesSaid(api, pod, shown.codes);
   return {
-    value: { pod, entry: shown, imports, ...said } satisfies KindsAsked,
+    value: {
+      pod,
+      entry: shown,
+      imports,
+      ...said,
+      ...(shown.kind === "lab-result" && {
+        panels: panelsOf(api, shown.codes),
+      }),
+    } satisfies KindsAsked,
     title: entryName(shown, said.said),
   };
+}
+
+/** The LOINC panels a test is in, each by its code and name, as the tables list them. */
+type InPanels = readonly {
+  readonly notation: string;
+  readonly name?: string | undefined;
+}[];
+
+/** The panels the tables list any of `codes` in; a code the tables do not hold is in none. */
+async function panelsOf(
+  api: PodApi,
+  codes: readonly string[],
+): Promise<InPanels> {
+  const read = await Promise.all(
+    codes.flatMap((code) => {
+      const notation = notationOf(code);
+      if (notation === undefined) return [];
+      return [
+        api.table({ code: notation }).then(
+          ({ facts }) =>
+            (facts?.panels ?? []).flatMap(({ heldBy }) => heldBy.panels),
+          () => [],
+        ),
+      ];
+    }),
+  );
+  return [
+    ...new Map(
+      read
+        .flat()
+        .map(({ notation, about }) => [
+          notation,
+          { notation, name: about?.name?.label },
+        ]),
+    ).values(),
+  ];
+}
+
+/** The LOINC panels a lab result's test is in, each linking the pod's results in it. */
+function Panels({
+  pod,
+  panels,
+}: {
+  pod: string;
+  panels: InPanels | Promise<InPanels>;
+}) {
+  const address = useAddress();
+  const listed = useLate(panels);
+  if (listed === undefined || listed.length === 0) return null;
+  return (
+    <div className={card}>
+      <h2>In LOINC panels</h2>
+      <p className={muted}>
+        A panel's page shows the results you have in it; it does not say this
+        result was drawn as part of one.
+      </p>
+      <ul>
+        {listed.map(({ notation, name }) => (
+          <li key={notation}>
+            <a href={address.panel(pod, notation)}>{name ?? notation}</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 export const kindsLoader = (api: PodApi) =>
@@ -93,7 +169,7 @@ export const kindsLoader = (api: PodApi) =>
       ]);
       return {
         value: { pod, record: shown, imports } satisfies KindsAsked,
-        title: `A ${shown.kind} record`,
+        title: recordTitle(shown.kind),
       };
     }
     const id = asked.get("import");
@@ -124,7 +200,7 @@ export const kindsLoader = (api: PodApi) =>
           )),
           ...(page.next !== undefined && { next: page.next }),
         } satisfies KindsAsked,
-        title: kind,
+        title: kindsTitle(kind),
       };
     }
     const { kinds } = await api.counts({ pod });
@@ -180,6 +256,25 @@ const entryName = (
   entry: Pick<EntryListed, "name" | "codes" | "kind">,
   said: readonly CodeSaid[],
 ): string => namedBy(entry, said).name ?? `An entry of kind ${entry.kind}`;
+
+const capitalised = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A kind's entries as a heading: `lab-result` is "Lab results", `allergy` "Allergies". */
+const kindsTitle = (kind: string): string => {
+  const name = kind.replaceAll("-", " ");
+  return capitalised(
+    /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : `${name}s`,
+  );
+};
+
+/** A record of `kind` that has no name of its own: "Allergy record". */
+const recordTitle = (kind: string): string =>
+  `${capitalised(kind.replaceAll("-", " "))} record`;
+
+/** A ClinVar row the tables do not name, by its ClinVar id: `https://identifiers.org/clinvar:1` is "ClinVar 1". */
+const clinVarRow = (row: string): string =>
+  `ClinVar ${row.slice(row.lastIndexOf(":") + 1)}`;
 
 /** An import's name: its label, else its adapter, with when it started. */
 const importName = (each: ImportListed): string =>
@@ -390,10 +485,10 @@ export function KindsScreen() {
         <Back pod={pod} titles={titles} />
         {record.entry !== null && (
           <p>
-            <a href={address.entry(pod, record.entry)}>Its entry</a>
+            <a href={address.kinds(pod, { entry: record.entry })}>Its entry</a>
           </p>
         )}
-        <h1>A {record.kind} record</h1>
+        <h1>{recordTitle(record.kind)}</h1>
 
         <p className={muted}>
           {record.current === null ? "no current version" : "current"} ·{" "}
@@ -456,8 +551,11 @@ export function KindsScreen() {
     const { tags, from } = namedBy(entry, said);
     return (
       <>
+        <Back pod={pod} titles={titles} />
         <p>
-          <a href={address.kinds(pod, { kind: entry.kind })}>{entry.kind}</a>
+          <a href={address.kinds(pod, { kind: entry.kind })}>
+            {kindsTitle(entry.kind)}
+          </a>
         </p>
         <h1>{entryName(entry, said)}</h1>
         <p className={muted}>
@@ -484,7 +582,7 @@ export function KindsScreen() {
                 <tr key={member.record}>
                   <td>
                     <a href={address.kinds(pod, { record: member.record })}>
-                      {member.name ?? `A ${entry.kind} record`}
+                      {member.name ?? recordTitle(entry.kind)}
                     </a>
                   </td>
                   <td>{member.lead ? "lead" : "—"}</td>
@@ -504,6 +602,7 @@ export function KindsScreen() {
         {entry.kind === "lab-result" && (
           <TestLinks pod={pod} codes={entry.codes} said={said} />
         )}
+        {read.panels !== undefined && <Panels pod={pod} panels={read.panels} />}
         <KindLinks pod={pod} kind={entry.kind} />
         <Credits from={[from]} />
       </>
@@ -516,7 +615,7 @@ export function KindsScreen() {
         <p>
           <a href={address.kinds(pod)}>Entries by kind</a>
         </p>
-        <h1>{kind}</h1>
+        <h1>{kindsTitle(kind)}</h1>
         <KindLinks pod={pod} kind={kind} />
         <NotRead failed={failed === undefined ? [] : [failed]} />
         {entries.length === 0 ? (
@@ -716,7 +815,7 @@ function ReviewNames({
 export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
   const address = useAddress();
   const rowNamed = (row: Agreement) =>
-    namedBy({ name: row.row, codes: [row.row] }, stored.said);
+    namedBy({ name: clinVarRow(row.row), codes: [row.row] }, stored.said);
   return (
     <>
       <Kinds pod={pod} kinds={stored.kinds} />
@@ -811,7 +910,7 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
                   <td>{row.verdict}</td>
                   <td>
                     <a href={address.kinds(pod, { entry: row.report })}>
-                      entry
+                      The report
                     </a>
                   </td>
                 </tr>
