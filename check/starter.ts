@@ -154,25 +154,6 @@ try {
   return JSON.parse(out.trim().split(/\r?\n/).at(-1));
 }
 
-/** Of `names`, those the pod's store holds as records, in order: a revision or a profile review names is not one. */
-async function recordsAmong(pod, names: readonly string[]): Promise<string[]> {
-  const script = `
-import { openPod } from "cascade-runtime";
-const pod = await openPod(${JSON.stringify(join(app, "pods", pod))});
-try {
-  const names = ${JSON.stringify(names)};
-  console.log(JSON.stringify(names.filter((name) => pod.store.record(name) !== undefined)));
-} finally {
-  await pod.close();
-}
-`;
-  const file = join(app, "stored.mjs");
-  await writeFile(file, script);
-  const { code, out } = await run(execPath, [file]);
-  assert.equal(code, 0, `reading the records of ${pod} failed`);
-  return JSON.parse(out.trim().split(/\r?\n/).at(-1));
-}
-
 /** Every page of a paged store call's items. */
 async function storedAll(call, pod, input = {}) {
   const items = [];
@@ -885,12 +866,14 @@ const server = await (async () => {
     await page.goto(new URL("/", server.address).href);
     await page.waitForURL((url) => url.pathname === "/pods/alex-rivera/");
     await pageShows(page, server, "alex-rivera", "Alex Rivera");
-    const review: { names: string[] }[] = await stored("review", "alex-rivera");
+    const review: { names: { iri: string; is: string }[] }[] = await stored(
+      "review",
+      "alex-rivera",
+    );
     assert.deepEqual(
       await linked(page, "record"),
-      await recordsAmong(
-        "alex-rivera",
-        review.flatMap(({ names }) => names),
+      review.flatMap(({ names }) =>
+        names.filter(({ is }) => is === "record").map(({ iri }) => iri),
       ),
       "To review does not link each record each item names, in order",
     );
@@ -955,6 +938,7 @@ const server = await (async () => {
       /record$/,
       "a record of penicillin's entry does not show its own page",
     );
+    showsNoIri(await readable(page), "a record of penicillin's entry");
     assert.match(
       await readable(page),
       /one revision|\d+ revisions/,
