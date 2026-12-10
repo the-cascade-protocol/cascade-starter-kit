@@ -1677,7 +1677,7 @@ describe("Seeing what changed after a medication · find_changes, trend", () => 
           medication: "617310",
         });
       });
-      const chart = page.locator("svg.chart.large");
+      const chart = page.locator("svg.chart:not(.lane)");
       await t.test("marks each result on the trend's chart", async () => {
         assert.equal(await chart.locator("circle.marker").count(), 6);
       });
