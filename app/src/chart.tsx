@@ -15,8 +15,8 @@ import {
 const TICK = "tick fill-muted text-[11px] [font-family:inherit]";
 
 /**
- * A marker for each of `points` and the days in `marks` as dashed lines across them; with `axes` the days along the
- * bottom and the numbers at the left, in `unit`. The title and the description are what a screen reader says.
+ * A marker for each of `points` and the days in `marks` as dashed lines across them, the days along the bottom and
+ * the numbers at the left, in `unit`. The title and the description are what a screen reader says.
  */
 export function Chart({
   id,
@@ -26,7 +26,6 @@ export function Chart({
   unit,
   title,
   desc,
-  axes = false,
 }: {
   id: string;
   plot: Plot;
@@ -35,7 +34,6 @@ export function Chart({
   unit: string;
   title: string;
   desc: string;
-  axes?: boolean;
 }) {
   const { width, height, margin, radius, from, to, low, high, x, y } = plot;
   const sorted = [...points].sort((a, b) => a.time - b.time);
@@ -44,54 +42,50 @@ export function Chart({
   const days = (to - from) / DAY_MS;
   return (
     <svg
-      className={`chart block h-auto max-w-full ${axes ? "large w-full" : "small my-[0.4rem] w-60"}`}
+      className="chart block h-auto w-full max-w-full"
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-labelledby={`${id}-title ${id}-desc`}
     >
       <title id={`${id}-title`}>{title}</title>
       <desc id={`${id}-desc`}>{desc}</desc>
-      {axes &&
-        spread(4, low, high).map((value) => (
-          <g key={`y${value}`}>
-            <line
-              className="stroke-line stroke-1"
-              x1={margin.left}
-              x2={right}
-              y1={near(y(value))}
-              y2={near(y(value))}
-            />
-            <text
-              className={TICK}
-              x={margin.left - 8}
-              y={near(y(value)) + 4}
-              textAnchor="end"
-            >
-              {rounded(value)}
-            </text>
-          </g>
-        ))}
-      {axes &&
-        spread(5, from, to).map((time) => (
+      {spread(4, low, high).map((value) => (
+        <g key={`y${value}`}>
+          <line
+            className="stroke-line stroke-1"
+            x1={margin.left}
+            x2={right}
+            y1={near(y(value))}
+            y2={near(y(value))}
+          />
           <text
-            key={`x${time}`}
             className={TICK}
-            x={near(x(time))}
-            y={bottom + 20}
-            textAnchor="middle"
+            x={margin.left - 8}
+            y={near(y(value)) + 4}
+            textAnchor="end"
           >
-            {days >= 150 ? monthAt(time) : dayAt(time)}
+            {rounded(value)}
           </text>
-        ))}
-      {axes && (
+        </g>
+      ))}
+      {spread(5, from, to).map((time) => (
         <text
+          key={`x${time}`}
           className={TICK}
-          transform={`translate(14 ${near(margin.top + (bottom - margin.top) / 2)}) rotate(-90)`}
+          x={near(x(time))}
+          y={bottom + 20}
           textAnchor="middle"
         >
-          {unit}
+          {days >= 150 ? monthAt(time) : dayAt(time)}
         </text>
-      )}
+      ))}
+      <text
+        className={TICK}
+        transform={`translate(14 ${near(margin.top + (bottom - margin.top) / 2)}) rotate(-90)`}
+        textAnchor="middle"
+      >
+        {unit}
+      </text>
       {marks.map(({ time, kind, text }) => (
         <g key={`${kind}${time}`}>
           <line
@@ -101,16 +95,14 @@ export function Chart({
             y1={margin.top}
             y2={bottom}
           />
-          {axes && (
-            <text
-              className={TICK}
-              x={near(x(time))}
-              y={margin.top - 10}
-              textAnchor={x(time) > width / 2 ? "end" : "start"}
-            >
-              {text}
-            </text>
-          )}
+          <text
+            className={TICK}
+            x={near(x(time))}
+            y={margin.top - 10}
+            textAnchor={x(time) > width / 2 ? "end" : "start"}
+          >
+            {text}
+          </text>
         </g>
       ))}
       <polyline

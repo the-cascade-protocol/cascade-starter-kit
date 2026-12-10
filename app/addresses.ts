@@ -66,6 +66,9 @@ export type Addresses = ReturnType<typeof addresses>;
 /** The first path segments of the screens; any other path under the base is a file or one the server answers itself. */
 const SCREENS = /^(pods|tables|encrypted-pods)(\/|$)/;
 
+/** Whether `path`, under the base, is one of the screens' addresses, whose last part may hold a dot (a pod's name). */
+export const isScreen = (path: string): boolean => SCREENS.test(path);
+
 /**
  * Whether a click on `link` moves the app to `to` without leaving the page: an address of one of its screens under
  * `base`, on `from`'s origin, and not a download, a link that opens another window, or a file (`signed-in.html`, a
@@ -80,5 +83,5 @@ export function movesInPlace(
   if (link.download || (link.target !== "" && link.target !== "_self"))
     return false;
   if (to.origin !== from.origin || !to.pathname.startsWith(base)) return false;
-  return SCREENS.test(to.pathname.slice(base.length)) || to.pathname === base;
+  return isScreen(to.pathname.slice(base.length)) || to.pathname === base;
 }

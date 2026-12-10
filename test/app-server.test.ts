@@ -33,7 +33,6 @@ after(async () => {
 /**
  * The app is one page that draws every screen, so the server returns that page for any address a person opens, and
  * a file only at the file's own address, which no screen's address is shaped like.
-
  */
 describe("Answering an address a person opens with the app's page · appServer()", () => {
   describe("appServer({ pages })", () => {
@@ -61,6 +60,10 @@ describe("Answering an address a person opens with the app's page · appServer()
         200,
         "<h1>the app</h1>",
       ]);
+    });
+
+    it("returns the app's page for a pod whose name holds a dot, with no slash after it", async () => {
+      assert.deepEqual(await get("/pods/jane.doe"), [200, "<h1>the app</h1>"]);
     });
 
     it("returns a file of the built app at the file's own address", async () => {

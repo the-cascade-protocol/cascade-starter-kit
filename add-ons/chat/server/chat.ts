@@ -530,7 +530,6 @@ export function chatRoutes({
         try {
           const body = await bodyOf(given, tools);
           const names = await api.pods({});
-
           if (
             body.pod !== "" &&
             !names.pods.some(({ name }) => name === body.pod)

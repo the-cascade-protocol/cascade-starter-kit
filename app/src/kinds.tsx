@@ -66,9 +66,6 @@ type KindsAsked =
     }
   | { readonly pod: string; readonly import: ImportShown };
 
-/** The most imports one read lists, which names the documents an entry or a record was read from. */
-const ALL_IMPORTS = 500;
-
 /** An entry's page, with what the tables say of its codes and the imports that name its documents. */
 async function entryPage(api: PodApi, pod: string, entry: string) {
   const [shown, imports] = await Promise.all([
@@ -228,10 +225,22 @@ export const kindsLoader = (api: PodApi) =>
     };
   });
 
-/** The pod's imports and entry sessions, which name the documents its records were read from. */
+/** The most items a page of the store's list calls holds. */
+const PAGE = 500;
+
+/**
+ * The pod's imports and entry sessions, oldest first as the store gives them, every page of them: they name the
+ * documents its records were read from.
+ */
 async function importsOf(api: PodApi, pod: string): Promise<ImportListed[]> {
-  const { items } = await api.imports({ pod, limit: ALL_IMPORTS });
-  return [...items];
+  const all: ImportListed[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await api.imports({ pod, limit: PAGE, cursor });
+    all.push(...page.items);
+    cursor = page.next;
+  } while (cursor !== undefined);
+  return all;
 }
 
 /** What the current tables say of `codes`, or why they could not say. */
@@ -507,7 +516,6 @@ export function KindsScreen() {
           </p>
         )}
         <h1>{recordTitle(record.kind)}</h1>
-
         <p className={muted}>
           {record.current === null ? "no current version" : "current"} ·{" "}
           {revisions.length === 1
@@ -735,7 +743,7 @@ export interface Stored {
   readonly failed: readonly string[];
 }
 
-/** The most imports a pod's page lists. */
+/** The most imports a pod's page lists, the newest. */
 const IMPORTS = 10;
 
 /**
@@ -746,7 +754,7 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
   const [counts, review, imports] = await Promise.all([
     api.counts({ pod }),
     api.review({ pod }),
-    api.imports({ pod, limit: IMPORTS }),
+    importsOf(api, pod),
   ]);
   const holds = (kind: string): boolean =>
     counts.kinds.some((each) => each.kind === kind && each.entries > 0);
@@ -791,7 +799,7 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
   return {
     kinds: counts.kinds,
     review: review.items,
-    imports: imports.items,
+    imports: imports.slice(-IMPORTS).reverse(),
     changes: changes.filter(
       ({ direction }) => direction !== "not enough results",
     ),
@@ -898,7 +906,6 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
                     </td>
                     <td>{change.medication.name}</td>
                     <td>{`${change.kind} ${change.medication.date} (${change.medication.dateIs})`}</td>
-
                     <td>{change.direction}</td>
                     <td>{round(change.before.mean)}</td>
                     <td>{round(change.after.mean)}</td>

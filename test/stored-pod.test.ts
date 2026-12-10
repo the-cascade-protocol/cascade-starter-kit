@@ -10,12 +10,13 @@ const drawn = await screens<{
   kindsScreen(value: object, held?: object[]): string;
   kindsLoader(api: object): (args: object) => Promise<unknown>;
   panelsOf(api: object, codes: string[]): Promise<unknown>;
+  storedOf(api: object, pod: string): Promise<{ imports: { id: string }[] }>;
 }>(`
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { HostProvider } from "./api.tsx";
 import { KindsScreen, StoredPod } from "./kinds.tsx";
-export { kindsLoader, panelsOf } from "./kinds.tsx";
+export { kindsLoader, panelsOf, storedOf } from "./kinds.tsx";
 
 const host = { api: {}, about: {}, samples: [] };
 export const storedPod = (props, held = []) =>
@@ -274,6 +275,130 @@ describe("A pod's page from its store · StoredPod", () => {
     );
     assert.doesNotMatch(text, /To review/);
     assert.doesNotMatch(text, /Imports/);
+  });
+});
+
+describe("What a pod's page reads from its store · storedOf", () => {
+  /** A store whose pod holds an entry of each kind named, and `imports` imports, oldest first, five to a page. */
+  function storeOf(kinds: string[], imports = 0) {
+    const called: string[] = [];
+    const all = Array.from({ length: imports }, (_, at) => ({
+      id: `urn:cascade:import:${at + 1}`,
+      kind: "import",
+      started: `2025-03-${String(at + 1).padStart(2, "0")}T00:00:00Z`,
+      label: null,
+      adapter: "FHIR R4",
+      documents: [],
+      added: 1,
+      changed: 0,
+    }));
+    const api = {
+      counts: () =>
+        Promise.resolve({
+          kinds: kinds.map((kind) => ({
+            kind,
+            records: 1,
+            current: 1,
+            entries: 1,
+          })),
+        }),
+      review: () => Promise.resolve({ items: [] }),
+      imports: ({ cursor }: { cursor?: string }) => {
+        const from = Number(cursor ?? 0);
+        return Promise.resolve({
+          items: all.slice(from, from + 5),
+          ...(from + 5 < all.length && { next: String(from + 5) }),
+        });
+      },
+      tool: ({ tool }: { tool: string }) => {
+        called.push(tool);
+        return Promise.resolve({ value: [] });
+      },
+      agreement: () => {
+        called.push("agreement");
+        return Promise.resolve({ rows: [] });
+      },
+      codes: () => Promise.resolve({ codes: [] }),
+    };
+    return { api, called };
+  }
+
+  it("lists the pod's ten newest imports, newest first, from every page the store gives", async () => {
+    const { api } = storeOf([], 12);
+    const { imports } = await drawn.storedOf(api, "alex-rivera");
+    assert.deepEqual(
+      imports.map(({ id }) => id.slice("urn:cascade:import:".length)),
+      ["12", "11", "10", "9", "8", "7", "6", "5", "4", "3"],
+    );
+  });
+
+  for (const [kinds, calls] of [
+    [["medication", "lab-result"], ["find_changes"]],
+    [["medication"], []],
+    [["lab-result"], []],
+    [["variant"], ["agreement"]],
+    [["variant-interpretation"], ["agreement"]],
+  ] as const)
+    it(`for a pod of ${kinds.join(" and ")}, reads ${calls.length === 0 ? "neither the lab changes nor the reports against ClinVar" : calls[0] === "agreement" ? "the reports against ClinVar" : "the lab changes"}`, async () => {
+      const { api, called } = storeOf([...kinds]);
+      await drawn.storedOf(api, "alex-rivera");
+      assert.deepEqual(called, calls);
+    });
+});
+
+describe("An import's page from its store · KindsScreen", () => {
+  const markup = drawn.kindsScreen({
+    pod: "alex-rivera",
+    import: {
+      id: "urn:cascade:import:1",
+      kind: "import",
+      started: "2025-03-29T18:45:04Z",
+      label: "Harbourline download",
+      adapter: "FHIR R4",
+      documents: ["documents/one.json"],
+      added: 1,
+      changed: 1,
+      records: [
+        {
+          record: "urn:cascade:record:1",
+          kind: "allergy",
+          revision: "ni:///sha-256;one",
+          arrived: "added",
+        },
+        {
+          record: "urn:cascade:record:2",
+          kind: "condition",
+          revision: "ni:///sha-256;two",
+          arrived: "changed",
+        },
+      ],
+      notCarried: [],
+      findings: [],
+    },
+  });
+
+  it("is headed by the import's name, and says what it added and changed", () => {
+    assert.match(
+      markup,
+      /<h1>Harbourline download, 2025-03-29T18:45:04Z<\/h1>/,
+    );
+    assert.match(textOf(markup), /an import · 1 added · 1 changed/);
+  });
+
+  it("lists each record it wrote by its kind and how it arrived, linking the record's page, and shows no IRI", () => {
+    assert.deepEqual(
+      linksOf(markup)
+        .filter(({ href }) => href?.includes("record="))
+        .map(({ href }) => href),
+      [
+        "/pods/alex-rivera/kinds?record=urn%3Acascade%3Arecord%3A1",
+        "/pods/alex-rivera/kinds?record=urn%3Acascade%3Arecord%3A2",
+      ],
+    );
+    const text = textOf(markup);
+    assert.match(text, /allergy\s*added/);
+    assert.match(text, /condition\s*changed/);
+    assert.doesNotMatch(text, /urn:|ni:|https?:\/\//);
   });
 });
 
