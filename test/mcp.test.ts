@@ -92,7 +92,7 @@ const RUNS: Record<string, [Input, string[], string]> = {
   list_imports: [{ pod: POD }, ["store"], "free"],
   list_activity: [{ pod: POD }, ["store"], "free"],
   get_import: [{ pod: POD, import: "i" }, ["store"], "free"],
-  subject: [{ pod: POD }, ["store"], "free"],
+  list_subjects: [{ pod: POD }, ["store"], "free"],
   reference_table_checks: [{ pod: POD }, ["tables"], "free"],
   open_pod: [{ pod: POD }, ["pod"], "free"],
   open_trend: [{ pod: POD, test: "t", medication: "m" }, ["trend"], "free"],

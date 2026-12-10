@@ -27,7 +27,7 @@ import type {
   RecordShown,
   ReviewListed,
 } from "./api.tsx";
-import { card, muted } from "./look.ts";
+import { card, muted, note } from "./look.ts";
 import {
   type AppRead,
   Back,
@@ -739,6 +739,8 @@ export interface Stored {
   readonly changes: readonly CompactLabChange[];
   readonly agreement: readonly Agreement[];
   readonly said: readonly CodeSaid[];
+  /** The table versions the pod was matched with that the app does not hold. */
+  readonly unheld: readonly string[];
   /** What could not be read, with why: a page draws the rest. */
   readonly failed: readonly string[];
 }
@@ -747,14 +749,16 @@ export interface Stored {
 const IMPORTS = 10;
 
 /**
- * Reads what a pod's page shows from the store's calls: the counts, review and imports at once, then what the kinds the
- * pod holds call for, each as soon as it can be: the lab changes, and the ClinVar rows with what the tables call them.
+ * Reads what a pod's page shows from the store's calls: the counts, review, newest imports and the table versions the
+ * app does not hold at once, then what the kinds the pod holds call for, each as soon as it can be: the lab changes,
+ * and the ClinVar rows with what the tables call them.
  */
 export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
-  const [counts, review, imports] = await Promise.all([
+  const [counts, review, imports, unheld] = await Promise.all([
     api.counts({ pod }),
     api.review({ pod }),
-    importsOf(api, pod),
+    api.imports({ pod, order: "desc", limit: IMPORTS }),
+    api.unheldTables({ pod }),
   ]);
   const holds = (kind: string): boolean =>
     counts.kinds.some((each) => each.kind === kind && each.entries > 0);
@@ -799,12 +803,13 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
   return {
     kinds: counts.kinds,
     review: review.items,
-    imports: imports.slice(-IMPORTS).reverse(),
+    imports: imports.items,
     changes: changes.filter(
       ({ direction }) => direction !== "not enough results",
     ),
     agreement: agreement.rows,
     said: agreement.said.said,
+    unheld: unheld.versions,
     failed,
   };
 }
@@ -842,8 +847,19 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
   const address = useAddress();
   const rowNamed = (row: Agreement) =>
     namedBy({ name: clinVarRow(row.row), codes: [row.row] }, stored.said);
+  const unheld = stored.unheld.length;
   return (
     <>
+      {unheld > 0 && (
+        <p className={note}>
+          This pod was matched with{" "}
+          {unheld === 1
+            ? "a reference table version"
+            : `${unheld} reference table versions`}{" "}
+          this app does not hold, and is matched without{" "}
+          {unheld === 1 ? "it" : "them"}.
+        </p>
+      )}
       <Kinds pod={pod} kinds={stored.kinds} />
       {stored.review.length > 0 && (
         <div className={card}>

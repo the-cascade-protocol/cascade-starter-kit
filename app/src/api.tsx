@@ -39,6 +39,7 @@ export type PodApi = {
       | "import"
       | "codes"
       | "agreement"
+      | "unheldTables"
       | "tool"
       | "hospitals"
       | "connect"

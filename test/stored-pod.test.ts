@@ -10,7 +10,10 @@ const drawn = await screens<{
   kindsScreen(value: object, held?: object[]): string;
   kindsLoader(api: object): (args: object) => Promise<unknown>;
   panelsOf(api: object, codes: string[]): Promise<unknown>;
-  storedOf(api: object, pod: string): Promise<{ imports: { id: string }[] }>;
+  storedOf(
+    api: object,
+    pod: string,
+  ): Promise<{ imports: { id: string }[]; unheld: string[] }>;
 }>(`
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
@@ -139,6 +142,7 @@ const stored = {
       nameFrom: "urn:x:clinvar:2025-01",
     },
   ],
+  unheld: [],
   failed: [],
 };
 
@@ -190,6 +194,27 @@ describe("A pod's page from its store · StoredPod", () => {
   it("shows no IRI", () => {
     assert.doesNotMatch(textOf(markup), /urn:|ni:|https?:\/\//);
   });
+
+  it("says nothing of reference tables when the app holds every version the pod was matched with", () => {
+    assert.doesNotMatch(textOf(markup), /reference table/);
+  });
+
+  for (const [unheld, said] of [
+    [
+      ["urn:x:map-2"],
+      "This pod was matched with a reference table version this app does not hold, and is matched without it.",
+    ],
+    [
+      ["urn:x:map-2", "urn:x:names-3"],
+      "This pod was matched with 2 reference table versions this app does not hold, and is matched without them.",
+    ],
+  ] as const)
+    it(`says the pod was matched with ${unheld.length} table version${unheld.length === 1 ? "" : "s"} the app does not hold`, () => {
+      const text = textOf(
+        drawn.storedPod({ pod: "alex-rivera", stored: { ...stored, unheld } }),
+      );
+      assert.ok(text.includes(said), text);
+    });
 
   it("links each lab change to its test's trend beside the medication, by their codes", () => {
     assert.ok(
@@ -279,9 +304,10 @@ describe("A pod's page from its store · StoredPod", () => {
 });
 
 describe("What a pod's page reads from its store · storedOf", () => {
-  /** A store whose pod holds an entry of each kind named, and `imports` imports, oldest first, five to a page. */
-  function storeOf(kinds: string[], imports = 0) {
+  /** A store whose pod holds an entry of each kind named, and `imports` imports, as the store pages them. */
+  function storeOf(kinds: string[], imports = 0, unheld: string[] = []) {
     const called: string[] = [];
+    const asked: object[] = [];
     const all = Array.from({ length: imports }, (_, at) => ({
       id: `urn:cascade:import:${at + 1}`,
       kind: "import",
@@ -303,13 +329,17 @@ describe("What a pod's page reads from its store · storedOf", () => {
           })),
         }),
       review: () => Promise.resolve({ items: [] }),
-      imports: ({ cursor }: { cursor?: string }) => {
-        const from = Number(cursor ?? 0);
+      imports: (input: { order?: string; limit?: number; cursor?: string }) => {
+        asked.push(input);
+        const from = Number(input.cursor ?? 0);
+        const limit = input.limit ?? 50;
+        const listed = input.order === "desc" ? [...all].reverse() : all;
         return Promise.resolve({
-          items: all.slice(from, from + 5),
-          ...(from + 5 < all.length && { next: String(from + 5) }),
+          items: listed.slice(from, from + limit),
+          ...(from + limit < all.length && { next: String(from + limit) }),
         });
       },
+      unheldTables: () => Promise.resolve({ versions: unheld }),
       tool: ({ tool }: { tool: string }) => {
         called.push(tool);
         return Promise.resolve({ value: [] });
@@ -320,16 +350,23 @@ describe("What a pod's page reads from its store · storedOf", () => {
       },
       codes: () => Promise.resolve({ codes: [] }),
     };
-    return { api, called };
+    return { api, called, asked };
   }
 
-  it("lists the pod's ten newest imports, newest first, from every page the store gives", async () => {
-    const { api } = storeOf([], 12);
+  it("lists the pod's ten newest imports, newest first, asked of the store in one call", async () => {
+    const { api, asked } = storeOf([], 12);
     const { imports } = await drawn.storedOf(api, "alex-rivera");
     assert.deepEqual(
       imports.map(({ id }) => id.slice("urn:cascade:import:".length)),
       ["12", "11", "10", "9", "8", "7", "6", "5", "4", "3"],
     );
+    assert.deepEqual(asked, [{ pod: "alex-rivera", order: "desc", limit: 10 }]);
+  });
+
+  it("reads the table versions the pod was matched with that the app does not hold", async () => {
+    const { api } = storeOf([], 0, ["urn:x:map-2"]);
+    const { unheld } = await drawn.storedOf(api, "alex-rivera");
+    assert.deepEqual(unheld, ["urn:x:map-2"]);
   });
 
   for (const [kinds, calls] of [

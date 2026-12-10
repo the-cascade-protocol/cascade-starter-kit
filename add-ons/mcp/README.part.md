@@ -28,7 +28,7 @@ an encrypted pod. It offers:
   shows with the record and version it came from.
 - `get_record`: one record, its current version and entry, and with `history`
   every revision.
-- `counts`, `review`, `list_imports`, `get_import` and `subject`: each kind's
+- `counts`, `review`, `list_imports`, `get_import` and `list_subjects`: each kind's
   records and entries, what waits on the person, the imports, and whom the pod
   is about.
 - `left_out`: the records left out, each with the reason and the judgment or
