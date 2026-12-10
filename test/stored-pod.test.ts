@@ -385,24 +385,30 @@ describe("An entry's page from its store · KindsScreen", () => {
     );
   });
 
-  it("links each LOINC panel its test is in to the pod's results in that panel", () => {
+  it("links each LOINC panel its test is in to the pod's results in that panel, by the panel's full code", () => {
     const panels = drawn.kindsScreen(
       {
         ...value,
         panels: [
-          { notation: "24326-1", name: "Electrolytes panel" },
-          { notation: "24320-4" },
+          {
+            code: "http://loinc.org/rdf/24326-1",
+            notation: "24326-1",
+            name: "Electrolytes panel",
+          },
+          { code: "http://loinc.org/rdf/24320-4", notation: "24320-4" },
         ],
       },
       [loinc],
     );
+    const at = (code: string) =>
+      `/pods/priya-natarajan/panel?${new URLSearchParams({ panel: code })}`;
     assert.deepEqual(
       linksOf(panels)
         .filter(({ href }) => href?.includes("/panel?"))
         .map(({ text, href }) => [text, href]),
       [
-        ["Electrolytes panel", "/pods/priya-natarajan/panel?panel=24326-1"],
-        ["24320-4", "/pods/priya-natarajan/panel?panel=24320-4"],
+        ["Electrolytes panel", at("http://loinc.org/rdf/24326-1")],
+        ["24320-4", at("http://loinc.org/rdf/24320-4")],
       ],
     );
     assert.doesNotMatch(markup, /In LOINC panels/, "an entry in no panel");
