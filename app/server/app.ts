@@ -13,7 +13,7 @@ import {
   type Own,
 } from "cascade-runtime/app";
 import { Hono } from "hono";
-import { addresses } from "../addresses.ts";
+import { addresses, isScreen } from "../addresses.ts";
 
 type Bound = { Bindings: HttpBindings };
 
@@ -38,15 +38,18 @@ const ADDRESS = addresses();
 /** What the handler answers itself, served or not, and never as the app's page: the routes that read a pod. */
 const SERVED = /^\/(?:api\/|tools(?:\/|$)|chat$)/;
 
-/** An address a person opens rather than a file a page reads: no screen's last part holds a dot, and every file's does. */
-const isPage = (path: string) => !SERVED.test(path) && !/\.[^/]*$/.test(path);
+/**
+ * An address a person opens rather than a file a page reads: a screen's, whose last part may be a pod's name with a dot
+ * (`npm run pod:new jane.doe`), or any other whose last part holds no dot, as every file's does.
+ */
+const isPage = (path: string) =>
+  !SERVED.test(path) && (isScreen(path.slice(1)) || !/\.[^/]*$/.test(path));
 
 /** `app` serving the built app in `folder`: its files as they are, and its `index.html` for any page a person opens. */
 export function withPages<T extends Hono<Bound>>(app: T, folder: string): T {
   let page: Promise<string> | undefined;
   app.get("*", serveStatic({ root: folder }), async (c, next) => {
     if (!isPage(c.req.path)) return next();
-
     page ??= readFile(join(folder, "index.html"), "utf8");
     return c.html(await page);
   });
