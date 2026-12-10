@@ -98,7 +98,11 @@ const RUNS: Record<string, [Input, string[], string]> = {
   open_trend: [{ pod: POD, test: "t", medication: "m" }, ["trend"], "free"],
   open_entry: [{ pod: POD, entry: "e" }, ["entry"], "free"],
   open_classes: [{ pod: POD }, ["pod"], "free"],
-  open_panel: [{ pod: POD, panel: "24326-1" }, ["pod"], "free"],
+  open_panel: [
+    { pod: POD, panel: "http://loinc.org/rdf/24326-1" },
+    ["pod"],
+    "free",
+  ],
   open_table: [{ table: "t" }, ["table"], "free"],
   make_pod: [{ person: "Ann", encrypt: true }, ["makePod"], "ask"],
   check_tables: [{}, ["checkTables"], "ask"],
