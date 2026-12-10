@@ -709,6 +709,90 @@ describe("A record's page from its store · KindsScreen", () => {
   });
 });
 
+describe("An entry's and a record's page when the pod's imports fill more than one page · kindsLoader", () => {
+  /** 501 imports, as the store pages them; only the last, on the second page, brought in the document. */
+  const imports = Array.from({ length: 501 }, (_, at) => ({
+    id: `urn:cascade:import:${at + 1}`,
+    kind: "import",
+    started: "2025-03-29T18:45:04Z",
+    label: at === 500 ? "Late download" : null,
+    adapter: "FHIR R4",
+    documents: at === 500 ? ["ni:///sha-256;late"] : [],
+    added: 1,
+    changed: 0,
+  }));
+  const api = {
+    imports: ({ limit = 50, cursor }: { limit?: number; cursor?: string }) => {
+      const from = Number(cursor ?? 0);
+      return Promise.resolve({
+        items: imports.slice(from, from + limit),
+        ...(from + limit < imports.length && { next: String(from + limit) }),
+      });
+    },
+    entry: () =>
+      Promise.resolve({
+        id: "urn:cascade:entry:1",
+        kind: "allergy",
+        name: "Penicillin",
+        status: "active",
+        criticality: null,
+        date: null,
+        sources: 1,
+        codes: [],
+        members: [
+          {
+            record: "urn:cascade:record:1",
+            lead: true,
+            name: "Penicillin",
+            status: "active",
+            version: "urn:v:1",
+            documents: ["ni:///sha-256;late"],
+          },
+        ],
+      }),
+    record: () =>
+      Promise.resolve({
+        id: "urn:cascade:record:1",
+        kind: "allergy",
+        sourceRecordId: null,
+        heads: ["ni:///sha-256;one"],
+        current: { revision: "ni:///sha-256;one", version: "urn:v:1" },
+        entry: "urn:cascade:entry:1",
+        revisions: [
+          {
+            id: "ni:///sha-256;one",
+            written: "2025-03-29T18:45:04Z",
+            documents: ["ni:///sha-256;late"],
+            follows: [],
+          },
+        ],
+        judgments: [],
+      }),
+  };
+
+  for (const asked of [
+    "entry=urn%3Acascade%3Aentry%3A1",
+    "record=urn%3Acascade%3Arecord%3A1",
+  ])
+    it(`the ${asked.split("=")[0]}'s page links the import on the second page its document came from`, async () => {
+      const read = (await drawn.kindsLoader(api)({
+        params: { pod: "alex-rivera" },
+        request: new Request(`http://app/pods/alex-rivera/kinds?${asked}`),
+      })) as { value: object };
+      const markup = drawn.kindsScreen(read.value);
+      assert.ok(
+        linksOf(markup).some(
+          ({ text, href }) =>
+            text === "Late download, 2025-03-29T18:45:04Z" &&
+            href ===
+              "/pods/alex-rivera/kinds?import=urn%3Acascade%3Aimport%3A501",
+        ),
+        JSON.stringify(linksOf(markup)),
+      );
+      assert.doesNotMatch(textOf(markup), /one document/);
+    });
+});
+
 describe("A kind's entries from its store · KindsScreen", () => {
   const value = {
     pod: "alex-rivera",
