@@ -114,7 +114,7 @@ function Card({ pod, finding }: { pod: string; finding: Found }) {
       <ul className="my-[0.4rem] max-h-36 list-none overflow-auto p-0 text-[0.9rem]">
         {finding.rows.map((row) => (
           <li key={`${row.entry} ${row.side}`}>
-            <a href={address.kinds(pod, { entry: row.entry })}>
+            <a href={address.entry(pod, row.entry)}>
               {`${row.performed.slice(0, 10)}: ${row.value} ${row.unit}`}
             </a>{" "}
             <span className={tag}>{row.side}</span>

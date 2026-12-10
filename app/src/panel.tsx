@@ -188,11 +188,7 @@ export function PanelPage({
                       )
                       .map((result) => (
                         <li key={result.entry}>
-                          <a
-                            href={address.kinds(pod, {
-                              entry: result.entry ?? "",
-                            })}
-                          >
+                          <a href={address.entry(pod, result.entry ?? "")}>
                             {[result.value, result.unit]
                               .filter(Boolean)
                               .join(" ") || "Result"}

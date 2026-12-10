@@ -25,15 +25,14 @@ const query = (fields: Record<string, string | number | undefined>): string => {
 export function addresses(base = "/") {
   const pod = (name: string) => `${base}pods/${encodeURIComponent(name)}/`;
   /**
-   * The store's lists (#1124): the kinds the pod holds, one kind's entries, one entry with its records, one record with
-   * its revisions, or one import with the records it wrote.
+   * The store's lists (#1124): the kinds the pod holds, one kind's entries, one record with its revisions, or one import
+   * with the records it wrote. An entry's page is `entry`.
    */
   const kinds = (
     name: string,
     asked: {
       kind?: string;
       cursor?: string;
-      entry?: string;
       record?: string;
       import?: string;
     } = {},
@@ -42,8 +41,9 @@ export function addresses(base = "/") {
     home: base,
     pod,
     kinds,
-    /** An entry's page, as the runtime's page tools ask for it: `kinds` with the entry. */
-    entry: (name: string, entry: string) => kinds(name, { entry }),
+    /** An entry's page; the runtime's page tools ask for it by this name. */
+    entry: (name: string, entry: string) =>
+      `${pod(name)}kinds${query({ entry })}`,
     trend: (name: string, { test, medication }: Trend) =>
       `${pod(name)}trend${query({ test, medication })}`,
     classes: (name: string, picked?: string) =>
