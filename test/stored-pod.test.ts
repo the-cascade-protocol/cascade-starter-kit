@@ -77,15 +77,20 @@ const stored = {
     {
       kind: "possibly-same-medication",
       about: "urn:cascade:finding:1",
-      names: ["urn:a", "urn:b"],
+      names: [
+        { iri: "urn:a", is: "record" },
+        { iri: "urn:b", is: "record" },
+      ],
     },
     {
       kind: "source-went-back",
       about: "urn:cascade:finding:2",
-      names: ["urn:a", "ni:///sha-256;revision"],
+      names: [
+        { iri: "urn:a", is: "record" },
+        { iri: "ni:///sha-256;revision", is: "revision" },
+      ],
     },
   ],
-  opens: ["urn:a", "urn:b"],
   imports: [
     {
       id: "urn:cascade:import:1",
@@ -362,5 +367,42 @@ describe("An entry's page from its store · KindsScreen", () => {
     assert.match(textOf(unnamed), /Not read/);
     assert.match(textOf(unnamed), /codes: no tables/);
     assert.match(unnamed, /<h1>K<\/h1>/);
+  });
+});
+
+describe("A record's page from its store · KindsScreen", () => {
+  const markup = drawn.kindsScreen({
+    pod: "alex-rivera",
+    record: {
+      id: "urn:cascade:record:1",
+      kind: "allergy",
+      sourceRecordId: null,
+      heads: ["ni:///sha-256;one"],
+      current: { revision: "ni:///sha-256;one", version: "urn:v:1" },
+      entry: "urn:cascade:entry:1",
+      revisions: [
+        {
+          id: "ni:///sha-256;one",
+          written: "2025-03-29T18:45:04Z",
+          documents: [],
+          follows: [],
+        },
+      ],
+      judgments: [
+        {
+          id: "urn:cascade:judgment:1",
+          verdict: "https://ns.cascadeprotocol.org/cascade#Same",
+          by: null,
+          at: "2025-03-29T18:45:05Z",
+          stands: true,
+        },
+      ],
+    },
+    imports: [],
+  });
+
+  it("names each judgment's verdict by its plain name, and shows no IRI", () => {
+    assert.match(textOf(markup), /same/);
+    assert.doesNotMatch(textOf(markup), /urn:|ni:|https?:\/\//);
   });
 });

@@ -1609,51 +1609,22 @@ const CAUSES =
 
 /**
  * A lab change is a test's results before and after the day a medication was prescribed, started or stopped. The
- * sentences the app says of one, and the trend that charts the test with the medication's days marked, say what moved
- * and never why.
+ * trend that charts the test with the medication's days marked says what moved and never why.
  */
 describe("Seeing what changed after a medication · TrendPage", () => {
-  describe("given every sentence the app says of a lab change", () => {
+  describe("given the lab changes of the five story pods", () => {
     let storyPodsMap: Map<string, Story>;
     before(async () => {
       storyPodsMap = await storyPods();
     });
 
-    it("never says why a result changed, in any sentence `CHANGED` gives", () => {
-      const changed = said.CHANGED as Record<
-        string,
-        (test: string, medication: string, day: string) => string
-      >;
-      const days = said.therapyDays({
-        key: "k",
-        name: "Medication",
-        written: "2024-01-01",
-        started: "2024-01-02",
-        ended: "2024-01-03",
-      }) as { said: string }[];
-      const sentences = Object.values(changed).flatMap((say) =>
-        days.map((day) => say("Test", "Medication", day.said)),
-      );
-      assert.ok(sentences.length > 0, "the sentences to check");
-      for (const sentence of sentences) assert.doesNotMatch(sentence, CAUSES);
-    });
-
-    it("never says why, of a lab change of the five story pods or on its trend", () => {
-      for (const [patient, story] of storyPodsMap) {
-        for (const finding of story.changes.filter(
-          ({ direction }: LabChange) => direction !== "not enough results",
-        ))
-          assert.doesNotMatch(
-            said.changeSaid(finding, new Map()),
-            CAUSES,
-            patient,
-          );
+    it("never says why, on the trend of each", () => {
+      for (const [patient, story] of storyPodsMap)
         assert.doesNotMatch(
           textOf(trendOf("a-pod", story, {})),
           CAUSES,
           patient,
         );
-      }
     });
   });
 

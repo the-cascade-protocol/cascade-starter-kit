@@ -59,14 +59,6 @@ export type PodApi = {
 /** What the current tables say of a code: its name, and whether it is retired, each with the version that says it. */
 export type CodeSaid = Output<"codes">["codes"][number];
 
-/** A report's verdict against the ClinVar row its variant finds, in the version `origin`. */
-export interface AgreementRow {
-  readonly report: string;
-  readonly row: string;
-  readonly origin: string;
-  readonly verdict: string;
-}
-
 /** The store's rows (#1124), as the runtime types them. */
 export type ReviewListed = Output<"review">["items"][number];
 export type ImportListed = Output<"imports">["items"][number];

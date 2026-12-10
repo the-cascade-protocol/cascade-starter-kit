@@ -955,6 +955,7 @@ const server = await (async () => {
       /record$/,
       "a record of penicillin's entry does not show its own page",
     );
+    showsNoIri(await readable(page), "a record of penicillin's entry");
     assert.match(
       await readable(page),
       /one revision|\d+ revisions/,

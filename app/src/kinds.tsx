@@ -12,11 +12,10 @@ import {
   tableId,
   type Series,
 } from "cascade-runtime/app";
-import type { CompactLabChange } from "cascade-runtime";
+import type { Agreement, CompactLabChange } from "cascade-runtime";
 import { useAddress } from "./address.tsx";
 
 import type {
-  AgreementRow,
   CodeSaid,
   EntryListed,
   EntryShown,
@@ -196,6 +195,14 @@ const round = (value: number): string =>
 
 const cell = (value: string | number | null | undefined) =>
   value === null || value === undefined || value === "" ? "—" : value;
+
+/** A judgment's verdict by its plain name, as a model proposes it: the term's local name, lower-cased (`same`). */
+const verdictName = (verdict: string | null): string | null =>
+  verdict === null
+    ? null
+    : verdict
+        .slice(verdict.lastIndexOf("#") + 1)
+        .replace(/^./, (first) => first.toLowerCase());
 
 const NONE_HELD: readonly Series[] = [];
 
@@ -432,7 +439,7 @@ export function KindsScreen() {
               <tbody>
                 {record.judgments.map((judgment) => (
                   <tr key={judgment.id}>
-                    <td>{cell(judgment.verdict)}</td>
+                    <td>{cell(verdictName(judgment.verdict))}</td>
                     <td>{cell(judgment.at)}</td>
                     <td>{judgment.stands ? "yes" : "no"}</td>
                   </tr>
@@ -603,11 +610,9 @@ function Kinds({ pod, kinds }: { pod: string; kinds: readonly KindCount[] }) {
 export interface Stored {
   readonly kinds: readonly KindCount[];
   readonly review: readonly ReviewListed[];
-  /** The names review gives that are records the record page opens: a revision or a profile it names is not. */
-  readonly opens: readonly string[];
   readonly imports: readonly ImportListed[];
   readonly changes: readonly CompactLabChange[];
-  readonly agreement: readonly AgreementRow[];
+  readonly agreement: readonly Agreement[];
   readonly said: readonly CodeSaid[];
   /** What could not be read, with why: a page draws the rest. */
   readonly failed: readonly string[];
@@ -634,12 +639,11 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
       `${what}: ${error instanceof Error ? error.message : String(error)}`,
     );
   };
-  const none: { rows: AgreementRow[]; said: Said } = {
+  const none: { rows: readonly Agreement[]; said: Said } = {
     rows: [],
     said: { said: [] },
   };
-  const named = [...new Set(review.items.flatMap(({ names }) => names))];
-  const [changes, agreement, opens] = await Promise.all([
+  const [changes, agreement] = await Promise.all([
     holds("medication") && holds("lab-result")
       ? api
           .tool({ pod, tool: "find_changes" })
@@ -652,36 +656,24 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
     holds("variant") || holds("variant-interpretation")
       ? api
           .agreement({ pod })
-          .then(async ({ rows }) => {
-            const read = rows as unknown as AgreementRow[];
-            return {
-              rows: read,
-              said: await codesSaid(
-                api,
-                pod,
-                read.map(({ row }) => row),
-              ),
-            };
-          })
+          .then(async ({ rows }) => ({
+            rows,
+            said: await codesSaid(
+              api,
+              pod,
+              rows.map(({ row }) => row),
+            ),
+          }))
           .catch((error: unknown) => {
             noted("reports against ClinVar", error);
             return none;
           })
       : none,
-    Promise.all(
-      named.map((record) =>
-        api.record({ pod, record }).then(
-          () => [record],
-          () => [],
-        ),
-      ),
-    ).then((found) => found.flat()),
   ]);
   if (agreement.said.failed !== undefined) failed.push(agreement.said.failed);
   return {
     kinds: counts.kinds,
     review: review.items,
-    opens,
     imports: imports.items,
     changes: changes.filter(
       ({ direction }) => direction !== "not enough results",
@@ -696,14 +688,14 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
 function ReviewNames({
   pod,
   names,
-  opens,
 }: {
   pod: string;
-  names: readonly string[];
-  opens: readonly string[];
+  names: ReviewListed["names"];
 }) {
   const address = useAddress();
-  const records = names.filter((name) => opens.includes(name));
+  const records = names
+    .filter(({ is }) => is === "record")
+    .map(({ iri }) => iri);
   const others = names.length - records.length;
   if (names.length === 0) return <>—</>;
   return (
@@ -723,7 +715,7 @@ function ReviewNames({
 /** A pod's page on a host with a store: its kinds, what waits on review, and its latest imports, as rows. */
 export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
   const address = useAddress();
-  const rowNamed = (row: AgreementRow) =>
+  const rowNamed = (row: Agreement) =>
     namedBy({ name: row.row, codes: [row.row] }, stored.said);
   return (
     <>
@@ -743,11 +735,7 @@ export function StoredPod({ pod, stored }: { pod: string; stored: Stored }) {
                 <tr key={`${item.kind} ${item.about}`}>
                   <td>{item.kind}</td>
                   <td>
-                    <ReviewNames
-                      pod={pod}
-                      names={item.names}
-                      opens={stored.opens}
-                    />
+                    <ReviewNames pod={pod} names={item.names} />
                   </td>
                 </tr>
               ))}
