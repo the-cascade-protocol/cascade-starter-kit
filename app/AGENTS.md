@@ -32,7 +32,7 @@ installed: `node_modules/cascade-runtime/guide/AGENTS.md`.
 An app never:
 
 - writes a pod's files, or reads them but through the store's calls (`entries`,
-  `entry`, `record`, `counts`, `review`, `imports`, `import`, `subject`, `codes`,
+  `entry`, `record`, `counts`, `review`, `imports`, `import`, `subjects`, `codes`,
   `agreement`) and the tools of `cascade-runtime/app` (`tool`);
 - parses Turtle: it reads the store's calls instead;
 - names a thing: it uses the guide's placeholders and the IRIs calls return;

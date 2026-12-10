@@ -108,7 +108,7 @@ the protocol gives that kind:
 
 - **free**, reads: `list_pods`; the store's calls `list_entries`, `get_entry`,
   `get_record`, `counts`, `review`, `left_out`, `list_imports`,
-  `list_activity`, `get_import` and `subject`; `find_changes`, `finding_rows`,
+  `list_activity`, `get_import` and `list_subjects`; `find_changes`, `finding_rows`,
   `lab_series` and `timeline`; `reference_table_checks`; and moving the app:
   `open_pod`, `open_trend`, `open_entry`, `open_classes`, `open_panel` and
   `open_table`.
