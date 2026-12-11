@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -18,7 +18,12 @@ beforeAll(async () => {
   await replayKit("alex-rivera", join(folder, "alex-rivera"), {
     through: "E2",
   });
-  api = podApi(nodeHost({ folder, opensEncrypted: false }));
+  const { name, version } = JSON.parse(
+    await readFile(new URL("../package.json", import.meta.url), "utf8"),
+  ) as { name: string; version: string };
+  api = podApi(
+    nodeHost({ folder, opensEncrypted: false, app: { name, version } }),
+  );
   const [toServer, toClient] = InMemoryTransport.createLinkedPair();
   await podServer(api, { viewOf: trendUrl }).build().connect(toServer);
   client = new Client({ name: "test", version: "0.0.0" });

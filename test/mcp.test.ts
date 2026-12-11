@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -25,8 +25,18 @@ const { podServer, WARNING } = (await import(
   WARNING: string;
 };
 const { nodeHost } = (await import("cascade-runtime/app")) as unknown as {
-  nodeHost: (options: { folder: string; opensEncrypted: boolean }) => object;
+  nodeHost: (options: {
+    folder: string;
+    opensEncrypted: boolean;
+    app: { name: string; version: string };
+  }) => object;
 };
+const APP = JSON.parse(
+  await readFile(
+    new URL("../../build/app/package.json", import.meta.url),
+    "utf8",
+  ),
+) as { name: string; version: string };
 const { trendUrl } = (await import(
   new URL("../../build/app/pods.ts", import.meta.url).href
 )) as { trendUrl: (pod: string, trend: object) => string };
@@ -377,7 +387,9 @@ describe("Serving the pods to an MCP client · npm run mcp, podServer()", () => 
     before(async () => {
       folder = await mkdtemp(join(tmpdir(), "t351-mcp-"));
       await (await openPod(join(folder, "sealed"), { secret: words })).close();
-      elsewhere = appPodApi<Api>(nodeHost({ folder, opensEncrypted: false }));
+      elsewhere = appPodApi<Api>(
+        nodeHost({ folder, opensEncrypted: false, app: APP }),
+      );
       sealed = await clientOf(elsewhere);
     });
 

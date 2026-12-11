@@ -442,7 +442,19 @@ async function shownAfter(
 ): Promise<After> {
   const rows: string[][] = [];
   for (const list of questions) {
-    const { items } = pod.store!.entries({ ...list, limit: 500 });
+    const { items } = pod.store!.entries({
+      ...list,
+      fields: [
+        "id",
+        "kind",
+        "status",
+        "criticality",
+        "date",
+        "sources",
+        "codes",
+      ],
+      limit: 500,
+    });
     for (const entry of items)
       rows.push([
         `${list.kind} ${list.status}`,
@@ -2070,6 +2082,24 @@ describe("Naming records by the reference tables · try/tables/", () => {
           const hepA = vaccines.filter((row) => row.includes("Hep A"));
           assert.equal(hepA.length, 1, vaccines.join("; "));
           assert.ok(retired(hepA[0] ?? ""), hepA.join("; "));
+        },
+      );
+      await t.test(
+        "opens an entry from its row, by the entry's reference",
+        async () => {
+          const link = page.locator("main tbody a", { hasText: "Hep A" });
+          const entry = new URL(
+            (await link.getAttribute("href")) ?? "",
+            "http://link/",
+          ).searchParams.get("entry");
+          assert.match(entry ?? "", /^immunization@e:/);
+          await link.click();
+          await settled(page);
+          assert.match(
+            (await page.textContent("main h1")) ?? "",
+            /Hep A/,
+            page.url(),
+          );
         },
       );
       const hdl = (await rowsIn("lab-result")).filter((row) =>

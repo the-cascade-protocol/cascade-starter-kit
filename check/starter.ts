@@ -880,14 +880,17 @@ const server = await (async () => {
 
     const allergies = await storedAll("entries", "alex-rivera", {
       kind: "allergy",
+      fields: ["id", "codes", "sources"],
     });
-    const named = await heldNames(allergies.flatMap(({ codes }) => codes));
+    const named = await heldNames(
+      allergies.flatMap(({ codes }) => codes ?? []),
+    );
     const nameOf = (entry) =>
-      entry.codes
+      (entry.codes ?? [])
         .map((code) => named.get(code)?.name?.label)
         .find((name) => name !== undefined) ??
       entry.name ??
-      `An entry of kind ${entry.kind}`;
+      "An entry of kind allergy";
     await opened(page, server, "/pods/alex-rivera/kinds?kind=allergy");
     assert.deepEqual(
       new Map(
@@ -901,7 +904,7 @@ const server = await (async () => {
           ]),
         ),
       ),
-      new Map(allergies.map((entry) => [entry.id, nameOf(entry)])),
+      new Map(allergies.map((entry) => [entry.ref ?? entry.id, nameOf(entry)])),
       "the allergies are not each listed by the tables' name, else their own, linking their entry",
     );
 
@@ -1851,7 +1854,10 @@ if (release === undefined) {
             `the new-pod box still offers ${ROWAN}`,
           );
           const hypertension = (
-            await storedAll("entries", pod, { kind: "condition" })
+            await storedAll("entries", pod, {
+              kind: "condition",
+              fields: ["id", "sources"],
+            })
           ).find(
             ({ name, sources }) =>
               /hypertension/i.test(name ?? "") && sources > 1,

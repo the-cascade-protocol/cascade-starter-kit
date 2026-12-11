@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -19,6 +19,9 @@ const { nodeHospitals } = (await import(
     options: object,
   ) => { hospitals: object; world: object; back: (url: URL) => unknown };
 };
+const APP = JSON.parse(
+  await readFile(new URL("../../app/package.json", import.meta.url), "utf8"),
+) as { name: string; version: string };
 type Connected = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
@@ -48,7 +51,7 @@ describe("Reaching the demo hospitals from the Node server · nodeHospitals()", 
         [{ ...data, autoApprove: "pt-1001" }],
         { listener },
       );
-      api = appPodApi({ ...nodeHost({ folder: at }), ...reached });
+      api = appPodApi({ ...nodeHost({ folder: at, app: APP }), ...reached });
       const { connection: n, authorize: toSignIn } = await api.connect({
         pod: "pod",
         fhirBase,

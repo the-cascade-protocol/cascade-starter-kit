@@ -30,6 +30,7 @@ import {
   worldDate,
 } from "@the-cascade-protocol/sandbox/web";
 import { addresses } from "../../addresses.ts";
+import { name, version } from "../../package.json";
 import type { Host, PodApi } from "../api.tsx";
 
 const BASE = new URL(import.meta.env.BASE_URL, location.href);
@@ -91,6 +92,7 @@ const samples = (document.body.dataset.samples ?? "")
   .filter(Boolean);
 
 const browser = browserHost({
+  app: { name, version },
   samples: { names: samples, at: new URL("../", BASE) },
   busy: pageBusy,
   world: {
