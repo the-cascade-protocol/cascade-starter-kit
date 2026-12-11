@@ -1,5 +1,6 @@
 // `npm run mcp`: an MCP server on stdio over this app's pods, for Claude Desktop, VS Code or any MCP client. A client
 // starts it; nothing is printed here, as stdout is the protocol.
+import { readFile } from "node:fs/promises";
 import { chdir, exit, stderr, stdin } from "node:process";
 import { fileURLToPath, URL } from "node:url";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -17,7 +18,17 @@ function unsaid(_kind: string, error: Error) {
   told = true;
 }
 
-const api = podApi(nodeHost({ folder: PODS, opensEncrypted: false, unsaid }));
+const { name, version } = JSON.parse(
+  await readFile(new URL("package.json", import.meta.url), "utf8"),
+) as { name: string; version: string };
+const api = podApi(
+  nodeHost({
+    folder: PODS,
+    opensEncrypted: false,
+    unsaid,
+    app: { name, version },
+  }),
+);
 const serving = serveStdio(() => podServer(api, { viewOf: trendUrl }).build());
 
 stdin.on("close", async () => {
