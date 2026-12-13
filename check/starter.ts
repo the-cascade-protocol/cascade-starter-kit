@@ -39,7 +39,7 @@ import {
   settled,
   watched,
 } from "../dist/test-browser/shown.js";
-import { importClaimingEveryProfile } from "../dist/test/claiming.js";
+import { APP, importClaimingEveryProfile } from "../dist/test/claiming.js";
 
 /** What the tables the app holds now name each code, set once the app is installed. */
 let heldNames: (
@@ -546,7 +546,7 @@ const connection = await connect(
   { clientId: "check", redirectUri: "http://127.0.0.1:1/callback", scopes: ["launch/patient", "patient/*.read"] },
   { fetch, signIn: (authorize) => answerSignIn(fetch, authorize, patient) },
 );
-const pod = await openPod();
+const pod = await openPod(undefined, { app: ${JSON.stringify(APP)} });
 const files = pullFiles(await pull(connection, DEMO_PLAN), "expected");
 const look = await pod.look(files);
 const importClaimingEveryProfile = ${importClaimingEveryProfile};
@@ -2139,10 +2139,10 @@ if (release === undefined) {
       script,
       `import { openPod } from "cascade-runtime";
 const importClaimingEveryProfile = ${importClaimingEveryProfile};
-const pod = await openPod("pods/alex-rivera");
-const { refused } = await importClaimingEveryProfile(pod, ${JSON.stringify(C_CDA)});
+const pod = await openPod("pods/alex-rivera", { app: ${JSON.stringify(APP)} });
+const answer = await importClaimingEveryProfile(pod, ${JSON.stringify(C_CDA)});
 await pod.close();
-if (refused !== undefined) throw new Error(refused);
+if ("written" in answer) throw new Error(JSON.stringify(answer));
 `,
     );
     assert.equal((await run(execPath, [script])).code, 0, "no record in");

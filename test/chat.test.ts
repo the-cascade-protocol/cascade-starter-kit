@@ -19,7 +19,7 @@ import {
 } from "cascade-runtime";
 import { keptStore } from "cascade-runtime/store";
 import { withPod } from "cascade-runtime/tools";
-import { importClaimingEveryProfile } from "./claiming.js";
+import { APP, importClaimingEveryProfile } from "./claiming.js";
 import { appPodApi } from "./fixtures.js";
 import { pulled } from "./hospitals.js";
 
@@ -103,12 +103,12 @@ function apiOverStatin(): Promise<Api> {
       ({ patient }) => patient === STATIN,
     )!;
     const { pull } = await pulled(north, story.patient);
-    const statin = await openPod(undefined, { store: keptStore });
+    const statin = await openPod(undefined, { store: keptStore, app: APP });
     const imported = await importClaimingEveryProfile(
       statin,
       pullFiles(pull, "north"),
     );
-    assert.equal(imported.refused, undefined);
+    assert.equal("written" in imported, false, JSON.stringify(imported));
     pods.set(STATIN, statin);
     return appPodApi<Api>({
       pods: {

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type Browser, chromium, type Page, type Route } from "playwright";
-import { type Imported, type Pod } from "cascade-runtime";
+import { type ImportAnswer, type Pod } from "cascade-runtime";
 import { recordsAt } from "@the-cascade-protocol/sandbox";
 import {
   loadHospital,
@@ -18,7 +18,7 @@ import { keptStore } from "cascade-runtime/store";
 import { terms } from "cascade-runtime/terms";
 import { openPodWith, samplesToPublish } from "cascade-runtime/published";
 import { type Served, servePages } from "../try/build/serve.js";
-import { importClaimingEveryProfile } from "../test/claiming.js";
+import { APP, importClaimingEveryProfile } from "../test/claiming.js";
 import {
   allowAs,
   bringIn,
@@ -219,7 +219,11 @@ async function demoPatient(
 
 /** A Node pod in memory, opened by the installed package over the starter tables it carries, which the page ships. */
 async function pageTablesPod(): Promise<Pod> {
-  return openPodWith({ ...(await installedParts()), keepStore: keptStore });
+  return openPodWith(
+    { ...(await installedParts()), keepStore: keptStore },
+    undefined,
+    { app: `pkg:npm/${APP.name}@${APP.version}` },
+  );
 }
 
 /** The demo person with this family name, their patient ID at each of their hospitals, and the records those hold. */
@@ -423,8 +427,8 @@ function watchLate(): void {
 /** What a pod shows after an import, its own address left out, so two pods compare. */
 interface After {
   readonly refused?: string;
-  readonly claimedProfiles: number;
-  readonly unclaimedProfiles: number;
+  readonly profiles: number;
+  readonly unanswered: number;
   readonly rows: string[][];
 }
 
@@ -437,7 +441,7 @@ const QUESTIONS = [
 /** The import and the entries of the lists after it, from the pod's store; self-contained, so the page runs it from its source as Node does. */
 async function shownAfter(
   pod: Pod,
-  imported: Imported,
+  imported: ImportAnswer,
   questions: readonly { kind: string; status: string }[],
 ): Promise<After> {
   const rows: string[][] = [];
@@ -466,10 +470,13 @@ async function shownAfter(
           }),
       ]);
   }
+  const refused = "refused" in imported ? imported.refused : undefined;
   return {
-    ...(imported.refused === undefined ? {} : { refused: imported.refused }),
-    claimedProfiles: imported.claimedProfiles.length,
-    unclaimedProfiles: imported.unclaimedProfiles.length,
+    ...(refused === undefined ? {} : { refused }),
+    profiles: "profiles" in imported ? imported.profiles.length : 0,
+    unanswered: pod
+      .store!.review()
+      .filter(({ kind }) => kind === "profile-unanswered").length,
     rows: rows.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)),
   };
 }
@@ -1043,10 +1050,10 @@ describe("Menus and the About box · File, Help, #about", () => {
 });
 
 /**
- * In a browser a person picks a folder or a file; `pod.look()` and `pod.import()` take the picked files where Node
+ * In a browser a person picks a folder or a file; `pod.look()` and `session.import()` take the picked files where Node
  * takes a path. An export is converted by its adapter's module, which the first import reads from the package.
  */
-describe("Importing files a person picks · pod.look(), pod.import()", () => {
+describe("Importing files a person picks · pod.look(), session.import()", () => {
   test("when a person picks an Apple Health export's folder, then a C-CDA file", async (t) => {
     const config = await servedConfig();
     const packed = JSON.parse(
@@ -1126,12 +1133,14 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
       const [folder = "", file = ""] = picked;
       await page.setInputFiles("#pick-folder", folder);
       await page.setInputFiles("#pick-file", file);
-      await page.evaluate(async () => {
+      await page.evaluate(async (app) => {
         const { openPod } = (await import(
           "cascade-runtime" as string
         )) as typeof import("cascade-runtime");
-        (globalThis as unknown as { pod: Pod }).pod = await openPod();
-      });
+        (globalThis as unknown as { pod: Pod }).pod = await openPod(undefined, {
+          app,
+        });
+      }, APP);
 
       /** Where the page reads the module of each adapter the app follows: its folder among the components, by its commit. */
       const adapters = config.adapters
@@ -1173,13 +1182,13 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
               };
               const run = new Function(`return ${source}`)() as (
                 pod: Pod,
-                imported: Imported,
+                imported: ImportAnswer,
                 questions: typeof QUESTIONS,
               ) => Promise<After>;
               const claiming = new Function(`return ${claimingSource}`)() as (
                 pod: Pod,
                 files: Map<string, File>,
-              ) => Promise<Imported>;
+              ) => Promise<ImportAnswer>;
               return run(
                 scope.pod,
                 await claiming(scope.pod, scope.picked),
@@ -1209,7 +1218,7 @@ describe("Importing files a person picks · pod.look(), pod.import()", () => {
         assert.deepEqual(readAfterLook, []);
       });
       await t.test(
-        "answers the same questions after `pod.import()` with the rows Node's import gives",
+        "answers the same questions after `session.import()` with the rows Node's import gives",
         async () => {
           assert.deepEqual(
             imports,
