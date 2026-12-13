@@ -235,12 +235,12 @@ describe("Serving the pods to an MCP client · npm run mcp, podServer()", () => 
       ({ patient }) => patient === STATIN,
     )!;
     const { pull } = await pulled(north, story.patient);
-    const statin = await openPod(undefined, { store: keptStore });
+    const statin = await openPod(undefined, { store: keptStore, app: APP });
     const imported = await importClaimingEveryProfile(
       statin,
       pullFiles(pull, "north"),
     );
-    assert.equal(imported.refused, undefined);
+    assert.equal("written" in imported, false, JSON.stringify(imported));
     pods.set(STATIN, statin);
 
     api = appPodApi<Api>({
