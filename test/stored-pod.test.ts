@@ -799,15 +799,13 @@ describe("A kind's entries from its store · KindsScreen", () => {
     kind: "allergy",
     entries: [
       {
-        id: "urn:cascade:entry:1",
-        kind: "allergy",
+        ref: "allergy@e:k3x9",
         name: "Penicillin",
         status: "active",
         criticality: "high",
-        date: null,
         sources: 1,
-        codes: [],
       },
+      { id: "urn:cascade:entry:2", name: "Latex", sources: 2 },
     ],
     said: [],
     next: "page-2",
@@ -816,6 +814,23 @@ describe("A kind's entries from its store · KindsScreen", () => {
 
   it("is headed by the kind's name", () => {
     assert.match(markup, /<h1>Allergies<\/h1>/);
+  });
+
+  it("links each entry by its reference, or by its full name when it has none, and shows the columns it was asked for", () => {
+    const links = linksOf(markup);
+    for (const [text, href] of [
+      ["Penicillin", "/pods/alex-rivera/kinds?entry=allergy%40e%3Ak3x9"],
+      ["Latex", "/pods/alex-rivera/kinds?entry=urn%3Acascade%3Aentry%3A2"],
+    ])
+      assert.equal(
+        links.find((link) => link.text === text)?.href,
+        href,
+        JSON.stringify(links),
+      );
+    assert.match(
+      markup,
+      /Penicillin<\/a><\/td><td>active<\/td><td>high<\/td><td>—<\/td><td>1<\/td>/,
+    );
   });
 
   it("links the next page when the store has more, whose address reads that page", async () => {
@@ -828,17 +843,29 @@ describe("A kind's entries from its store · KindsScreen", () => {
     const api = {
       entries: (input: object) => {
         asked.push(input);
-        return Promise.resolve({ items: [] });
+        return Promise.resolve({
+          items: [{ ref: "allergy@e:k3x9", name: "Penicillin" }],
+        });
       },
     };
     const read = (await drawn.kindsLoader(api)({
       params: { pod: "alex-rivera" },
       request: new Request(`http://app${more?.href ?? ""}`),
-    })) as { title: string };
+    })) as { title: string; value: { failed?: string } };
     assert.deepEqual(asked, [
-      { pod: "alex-rivera", kind: "allergy", cursor: "page-2" },
+      {
+        pod: "alex-rivera",
+        kind: "allergy",
+        fields: ["id", "status", "criticality", "date", "sources", "codes"],
+        cursor: "page-2",
+      },
     ]);
     assert.equal(read.title, "Allergies");
+    assert.equal(
+      read.value.failed,
+      undefined,
+      "a row with no codes asks for none",
+    );
   });
 
   it("links no next page on the last", () => {

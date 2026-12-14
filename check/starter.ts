@@ -39,7 +39,7 @@ import {
   settled,
   watched,
 } from "../dist/test-browser/shown.js";
-import { importClaimingEveryProfile } from "../dist/test/claiming.js";
+import { APP, importClaimingEveryProfile } from "../dist/test/claiming.js";
 
 /** What the tables the app holds now name each code, set once the app is installed. */
 let heldNames: (
@@ -546,7 +546,7 @@ const connection = await connect(
   { clientId: "check", redirectUri: "http://127.0.0.1:1/callback", scopes: ["launch/patient", "patient/*.read"] },
   { fetch, signIn: (authorize) => answerSignIn(fetch, authorize, patient) },
 );
-const pod = await openPod();
+const pod = await openPod(undefined, { app: ${JSON.stringify(APP)} });
 const files = pullFiles(await pull(connection, DEMO_PLAN), "expected");
 const look = await pod.look(files);
 const importClaimingEveryProfile = ${importClaimingEveryProfile};
@@ -880,14 +880,17 @@ const server = await (async () => {
 
     const allergies = await storedAll("entries", "alex-rivera", {
       kind: "allergy",
+      fields: ["id", "codes", "sources"],
     });
-    const named = await heldNames(allergies.flatMap(({ codes }) => codes));
+    const named = await heldNames(
+      allergies.flatMap(({ codes }) => codes ?? []),
+    );
     const nameOf = (entry) =>
-      entry.codes
+      (entry.codes ?? [])
         .map((code) => named.get(code)?.name?.label)
         .find((name) => name !== undefined) ??
       entry.name ??
-      `An entry of kind ${entry.kind}`;
+      "An entry of kind allergy";
     await opened(page, server, "/pods/alex-rivera/kinds?kind=allergy");
     assert.deepEqual(
       new Map(
@@ -901,7 +904,7 @@ const server = await (async () => {
           ]),
         ),
       ),
-      new Map(allergies.map((entry) => [entry.id, nameOf(entry)])),
+      new Map(allergies.map((entry) => [entry.ref ?? entry.id, nameOf(entry)])),
       "the allergies are not each listed by the tables' name, else their own, linking their entry",
     );
 
@@ -1851,7 +1854,10 @@ if (release === undefined) {
             `the new-pod box still offers ${ROWAN}`,
           );
           const hypertension = (
-            await storedAll("entries", pod, { kind: "condition" })
+            await storedAll("entries", pod, {
+              kind: "condition",
+              fields: ["id", "sources"],
+            })
           ).find(
             ({ name, sources }) =>
               /hypertension/i.test(name ?? "") && sources > 1,
@@ -2133,10 +2139,10 @@ if (release === undefined) {
       script,
       `import { openPod } from "cascade-runtime";
 const importClaimingEveryProfile = ${importClaimingEveryProfile};
-const pod = await openPod("pods/alex-rivera");
-const { refused } = await importClaimingEveryProfile(pod, ${JSON.stringify(C_CDA)});
+const pod = await openPod("pods/alex-rivera", { app: ${JSON.stringify(APP)} });
+const answer = await importClaimingEveryProfile(pod, ${JSON.stringify(C_CDA)});
 await pod.close();
-if (refused !== undefined) throw new Error(refused);
+if ("written" in answer) throw new Error(JSON.stringify(answer));
 `,
     );
     assert.equal((await run(execPath, [script])).code, 0, "no record in");

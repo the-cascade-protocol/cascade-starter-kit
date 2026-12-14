@@ -83,7 +83,7 @@ async function entryPage(api: PodApi, pod: string, entry: string) {
         panels: panelsOf(api, shown.codes),
       }),
     } satisfies KindsAsked,
-    title: entryName(shown, said.said),
+    title: entryName(shown, said.said, shown.kind),
   };
 }
 
@@ -201,6 +201,7 @@ export const kindsLoader = (api: PodApi) =>
       const page = await api.entries({
         pod,
         kind,
+        fields: ["id", "status", "criticality", "date", "sources", "codes"],
         ...(cursor !== null && { cursor }),
       });
       return {
@@ -211,7 +212,7 @@ export const kindsLoader = (api: PodApi) =>
           ...(await codesSaid(
             api,
             pod,
-            page.items.flatMap(({ codes }) => codes),
+            page.items.flatMap(({ codes }) => codes ?? []),
           )),
           ...(page.next !== undefined && { next: page.next }),
         } satisfies KindsAsked,
@@ -264,11 +265,11 @@ const RETIRED = "Retired code";
 
 /** An entry's name, by the first of `codes` the tables name, else its own; its tags; and the version that named it. */
 function namedBy(
-  entry: { readonly name: string | null; readonly codes: readonly string[] },
+  entry: { readonly name: string | null; readonly codes?: readonly string[] },
   said: readonly CodeSaid[],
 ): { name: string | null; tags: string[]; from?: string } {
   const of = new Map(said.map((each) => [each.code, each]));
-  const known = entry.codes.map((code) => of.get(code));
+  const known = (entry.codes ?? []).map((code) => of.get(code));
   const naming = known.find((each) => each?.name !== undefined);
   const status = naming ?? known.find((each) => each?.retired !== undefined);
   return {
@@ -280,9 +281,13 @@ function namedBy(
 
 /** The one name an entry goes by on every screen: the tables', else its own, else its kind's. */
 const entryName = (
-  entry: Pick<EntryListed, "name" | "codes" | "kind">,
+  entry: Pick<EntryListed, "name" | "codes">,
   said: readonly CodeSaid[],
-): string => namedBy(entry, said).name ?? `An entry of kind ${entry.kind}`;
+  kind: string,
+): string => namedBy(entry, said).name ?? `An entry of kind ${kind}`;
+
+/** What a link to a listed entry names: its reference, or its full name for an entry whose reference two share. */
+const entryAt = ({ ref, id }: EntryListed): string => ref ?? id ?? "";
 
 const capitalised = (text: string): string =>
   text.charAt(0).toUpperCase() + text.slice(1);
@@ -583,7 +588,7 @@ export function KindsScreen() {
             {kindsTitle(entry.kind)}
           </a>
         </p>
-        <h1>{entryName(entry, said)}</h1>
+        <h1>{entryName(entry, said, entry.kind)}</h1>
         <p className={muted}>
           {[
             cell(entry.status),
@@ -661,10 +666,10 @@ export function KindsScreen() {
               </thead>
               <tbody>
                 {entries.map((entry) => (
-                  <tr key={entry.id}>
+                  <tr key={entryAt(entry)}>
                     <td>
-                      <a href={address.entry(pod, entry.id)}>
-                        {entryName(entry, said)}
+                      <a href={address.entry(pod, entryAt(entry))}>
+                        {entryName(entry, said, kind)}
                       </a>
                     </td>
                     <td>{cell(entry.status)}</td>

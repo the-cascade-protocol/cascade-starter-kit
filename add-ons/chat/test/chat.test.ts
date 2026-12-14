@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
@@ -62,7 +62,10 @@ beforeAll(async () => {
   await replayKit("alex-rivera", join(folder, "alex-rivera"), {
     through: "E2",
   });
-  api = podApi(nodeHost({ folder }));
+  const { name, version } = JSON.parse(
+    await readFile(new URL("../package.json", import.meta.url), "utf8"),
+  ) as { name: string; version: string };
+  api = podApi(nodeHost({ folder, app: { name, version } }));
   app = appServer({
     api,
     own: () => ({ hosts: new Set(["app.test"]), origins: new Set([ORIGIN]) }),

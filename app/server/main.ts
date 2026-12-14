@@ -3,6 +3,7 @@
 // when the chat add-on put `server/chat.ts` here, and the demo hospitals on a loopback port of their own. `npm run dev` (`--dev`) serves the app's sources through Vite
 // instead, in the same process, rebuilt on every save.
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import process, { argv, env, exit, stderr, stdout } from "node:process";
@@ -96,8 +97,12 @@ function startingDate(): string | undefined {
   return asOf;
 }
 
-// Each pod keeps a store beside it (#1124), as nodeHost does by default, which the pod's screens read.
-const host = nodeHost({ folder: PODS, unsaid });
+const { name, version } = JSON.parse(
+  await readFile(new URL("../package.json", import.meta.url), "utf8"),
+) as { name: string; version: string };
+// Each pod keeps a store beside it (#1124), as nodeHost does by default, which the pod's screens read. With the app,
+// the owner's session files what a bring-in's retry claims.
+const host = nodeHost({ folder: PODS, unsaid, app: { name, version } });
 const api = podApi(host);
 const demo = await hospitalsHeld();
 const people = demoPeople(demo);

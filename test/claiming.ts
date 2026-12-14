@@ -1,32 +1,40 @@
-import type { Exported, Imported, Pod } from "cascade-runtime";
+import type { Exported, ImportAnswer, Pod } from "cascade-runtime";
+
+/** The app a test's pod is opened with, so that it has sessions. */
+export const APP = { name: "cascade-starter-kit-tests", version: "0.0.0" };
 
 /**
- * An import after which the person said yes to every patient it names: the records are filed, the owner files an About
- * for each patient left unclaimed, and the matcher runs on the import. Self-contained, so a page runs it from its source:
- * it cannot import the About PodApi writes (`podApi` of `cascade-runtime/app`), which a page running it from its source cannot name.
+ * An import, on a session for the pod's subject (the pod must be opened with an app), after which the person said yes
+ * to every patient it names: it files the records, an About for each patient it leaves unclaimed, and then the matcher
+ * runs on the import, which an About filed after it would not match again. An import claims nothing by itself.
+ * Self-contained, so a page runs it from its source.
  */
 export async function importClaimingEveryProfile(
   pod: Pod,
   files: string | Exported,
-): Promise<Imported> {
-  const filed = await pod.import(files, { match: false });
-  if (filed.activity === undefined) return filed;
-  const claimedProfiles: { profile: string; judgment: string }[] = [];
-  for (const profile of filed.unclaimedProfiles) {
-    const { judgment, refused } = await pod.judge(
-      `@prefix cascade: <https://ns.cascadeprotocol.org/cascade#> .
-@prefix prov: <http://www.w3.org/ns/prov#> .
-<urn:cascade:this-judgment> a cascade:Judgment ;
-    cascade:verdict cascade:About ; cascade:subject <${pod.subject}> ; cascade:basis cascade:OwnerStatement ;
-    prov:hadMember <${profile}> ; prov:wasAttributedTo <${pod.owner}> ;
-    prov:wasGeneratedBy [ prov:qualifiedAssociation [ prov:agent <${pod.owner}> ; prov:hadRole cascade:PatientRole ] ] .
-<${pod.owner}> a prov:Person .
-`,
-    );
-    if (refused !== undefined)
-      throw new Error(`the About of ${profile} was refused: ${refused}`);
-    if (judgment !== undefined) claimedProfiles.push({ profile, judgment });
+): Promise<ImportAnswer> {
+  const session = await pod.session({ requestingPerson: pod.subject });
+  const filed = await session.import(files, { match: false });
+  if ("written" in filed) return filed;
+  const unclaimed = new Set(
+    filed.profiles.filter(({ claimed }) => !claimed).map(({ ref }) => ref),
+  );
+  for (const item of pod.store.review()) {
+    if (
+      item.kind !== "profile-unanswered" ||
+      item.answers === undefined ||
+      !unclaimed.has(item.aboutRef ?? "")
+    )
+      continue;
+    const said = await session.write.judge({
+      id: `urn:uuid:${crypto.randomUUID()}`,
+      ...item.answers.isMe,
+    });
+    if ("written" in said)
+      throw new Error(
+        `the About of ${item.aboutRef} was refused: ${JSON.stringify(said)}`,
+      );
   }
-  const matched = await pod.match(filed.activity);
-  return { ...filed, matched, claimedProfiles, unclaimedProfiles: [] };
+  if (filed.activity !== undefined) await pod.match(filed.activity);
+  return filed;
 }

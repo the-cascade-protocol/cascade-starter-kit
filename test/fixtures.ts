@@ -9,7 +9,7 @@ import {
   type Row,
 } from "cascade-runtime";
 import * as runtime from "cascade-runtime/app";
-import { importClaimingEveryProfile } from "./claiming.js";
+import { APP, importClaimingEveryProfile } from "./claiming.js";
 import { pulled } from "./hospitals.js";
 
 const app = await import(new URL("../../app/said.ts", import.meta.url).href);
@@ -59,12 +59,12 @@ export function storyPods(): Promise<Map<string, Story>> {
     const stories = new Map<string, Story>();
     for (const { patient } of await loadStories()) {
       const { pull } = await pulled(north, patient);
-      const pod = await openPod();
+      const pod = await openPod(undefined, { app: APP });
       const imported = await importClaimingEveryProfile(
         pod,
         pullFiles(pull, "north"),
       );
-      assert.equal(imported.refused, undefined, patient);
+      assert.equal("written" in imported, false, JSON.stringify(imported));
       const labs = [...pod.store!.labResults!()] as Row[];
       const medications = [...pod.store!.medicationHistory!()] as Row[];
       stories.set(patient, {

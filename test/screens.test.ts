@@ -1626,6 +1626,22 @@ describe("Seeing what changed after a medication · TrendPage", () => {
           patient,
         );
     });
+
+    it("was brought in by the patient, who said the records were theirs: the audit shows an import and a judgment, each said by the patient", () => {
+      for (const [patient, story] of storyPodsMap) {
+        const said = story.pod
+          .store!.audit()
+          .items.filter(({ outcome }) => outcome === "succeeded")
+          .map(
+            ({ action, requestedBy }) => `${action} by ${requestedBy?.name}`,
+          );
+        assert.deepEqual(
+          [...new Set(said)].sort(),
+          ["import by the patient", "judge by the patient"],
+          patient,
+        );
+      }
+    });
   });
 
   describe("given a trend", () => {
