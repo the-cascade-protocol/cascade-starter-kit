@@ -13,6 +13,7 @@ import {
   readdir,
   readFile,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises";
 import { request } from "node:http";
@@ -1761,23 +1762,40 @@ if (release === undefined) {
           });
           await api(server, "lock");
           const stored = join(app, "pods", pod);
+          // What the pod keeps that is no person's data: its header and the plaintext files beside it, the sealed index
+          // (`sealed/index`, and under it one file for each commit) and the mark of the last commit, a sealed counter
+          // under a keyed name like a data file's, which the runtime accepts as gone. The mark is a few bytes, so the
+          // data file is the largest of the rest, a pick that does not depend on the order the folder is listed in.
           const kept = new Set([
             "settings/encryption.json",
             "README.md",
             "provenance/egress-log.jsonl",
           ]);
-          const gone = (
-            await readdir(stored, { withFileTypes: true, recursive: true })
-          )
-            .filter((entry) => entry.isFile())
-            .map((entry) =>
-              relative(stored, join(entry.parentPath, entry.name))
-                .split(sep)
-                .join("/"),
+          const MARK_BYTES = 64;
+          const held = await Promise.all(
+            (await readdir(stored, { withFileTypes: true, recursive: true }))
+              .filter((entry) => entry.isFile())
+              .map(async (entry) => {
+                const path = join(entry.parentPath, entry.name);
+                return {
+                  file: relative(stored, path).split(sep).join("/"),
+                  bytes: (await stat(path)).size,
+                };
+              }),
+          );
+          const [gone] = held
+            .filter(
+              ({ file }) =>
+                !kept.has(file) &&
+                file !== "sealed/index" &&
+                !file.startsWith("sealed/index/"),
             )
-            .find((file) => !kept.has(file));
-          assert.ok(gone, "the encrypted pod holds no file but the header");
-          await rm(join(stored, gone));
+            .sort((a, b) => b.bytes - a.bytes || a.file.localeCompare(b.file));
+          assert.ok(
+            gone && gone.bytes > MARK_BYTES,
+            `the encrypted pod holds no data file: ${JSON.stringify(held)}`,
+          );
+          await rm(join(stored, gone.file));
           const restarted = await started();
           try {
             const page = await opened(await tab(), restarted, `/pods/${pod}/`);
