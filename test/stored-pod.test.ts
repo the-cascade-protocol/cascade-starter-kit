@@ -97,6 +97,15 @@ const stored = {
         { iri: "ni:///sha-256;revision", is: "revision" },
       ],
     },
+    {
+      kind: "again-says-marked-wrong",
+      about: "urn:cascade:judgment:1",
+      names: [
+        { iri: "urn:a", is: "record" },
+        { iri: "ni:///sha-256;one", is: "document" },
+        { iri: "ni:///sha-256;two", is: "document" },
+      ],
+    },
   ],
   imports: [
     {
@@ -174,12 +183,18 @@ describe("A pod's page from its store · StoredPod", () => {
         ["record 1", "/pods/alex-rivera/kinds?record=urn%3Aa"],
         ["record 2", "/pods/alex-rivera/kinds?record=urn%3Ab"],
         ["record 1", "/pods/alex-rivera/kinds?record=urn%3Aa"],
+        ["record 1", "/pods/alex-rivera/kinds?record=urn%3Aa"],
       ],
     );
     assert.match(
       text,
-      /1 revision or profile/,
+      /1 revision/,
       "a name the record page does not open is counted, not linked",
+    );
+    assert.match(
+      text,
+      /again-says-marked-wrong.*2 documents/,
+      "the documents a review item names are counted as documents",
     );
     assert.ok(
       linksOf(markup).some(
