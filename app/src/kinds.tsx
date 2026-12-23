@@ -819,7 +819,7 @@ export async function storedOf(api: PodApi, pod: string): Promise<Stored> {
   };
 }
 
-/** The records a review item names, each linking its record page; the revisions and profiles it names, counted. */
+/** The records a review item names, each linking its record page; the revisions, documents and profiles it names, each counted. */
 function ReviewNames({
   pod,
   names,
@@ -831,7 +831,12 @@ function ReviewNames({
   const records = names
     .filter(({ is }) => is === "record")
     .map(({ iri }) => iri);
-  const others = names.length - records.length;
+  const counted = new Map<string, number>();
+  for (const { is } of names)
+    if (is !== "record") counted.set(is, (counted.get(is) ?? 0) + 1);
+  const others = [...counted].map(
+    ([is, count]) => `${count} ${count === 1 ? is : `${is}s`}`,
+  );
   if (names.length === 0) return <>—</>;
   return (
     <>
@@ -841,8 +846,8 @@ function ReviewNames({
           <a href={address.kinds(pod, { record })}>record {index + 1}</a>
         </span>
       ))}
-      {others > 0 &&
-        `${records.length > 0 ? " · " : ""}${others} ${others === 1 ? "revision or profile" : "revisions or profiles"}`}
+      {others.length > 0 &&
+        `${records.length > 0 ? " · " : ""}${others.join(" · ")}`}
     </>
   );
 }
