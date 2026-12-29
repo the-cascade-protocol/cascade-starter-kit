@@ -50,6 +50,15 @@ export interface Story {
   changes: LabChange[];
 }
 
+/** A store row's text columns as a `Row`: a lab result also carries `rangeCount`, a number, which no screen or test reads. */
+function textColumns(row: object): Row {
+  return Object.fromEntries(
+    Object.entries(row).filter(
+      (column): column is [string, string] => typeof column[1] === "string",
+    ),
+  );
+}
+
 let built: Promise<Map<string, Story>> | undefined;
 
 /** The five story patients' pods, brought in from North once and shared by the tests that need them. */
@@ -65,7 +74,7 @@ export function storyPods(): Promise<Map<string, Story>> {
         pullFiles(pull, "north"),
       );
       assert.equal("written" in imported, false, JSON.stringify(imported));
-      const labs = [...pod.store!.labResults!()] as Row[];
+      const labs = [...pod.store!.labResults!()].map(textColumns);
       const medications = [...pod.store!.medicationHistory!()] as Row[];
       stories.set(patient, {
         pod,
