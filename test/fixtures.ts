@@ -50,7 +50,7 @@ export interface Story {
   changes: LabChange[];
 }
 
-/** A store row's text and text-list columns as a `Row`: a lab result also carries `rangeCount`, a number, which no screen or test reads. */
+/** A store row's text and text-list columns as a `Row`: a lab result also carries a number (`rangeCount`) and a medication a yes or no (`listedAsTaken`), which no screen or test reads. */
 function textColumns(row: object): Row {
   return Object.fromEntries(
     Object.entries(row).filter(
@@ -78,7 +78,7 @@ export function storyPods(): Promise<Map<string, Story>> {
       );
       assert.equal("written" in imported, false, JSON.stringify(imported));
       const labs = [...pod.store!.labResults!()].map(textColumns);
-      const medications = [...pod.store!.medicationHistory!()] as Row[];
+      const medications = [...pod.store!.medicationHistory!()].map(textColumns);
       stories.set(patient, {
         pod,
         labs,
